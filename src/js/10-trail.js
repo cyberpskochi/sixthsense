@@ -13,7 +13,11 @@ function linkTransactions() {
   const credits = c.txns.filter(t => t.cr > 0), debits = c.txns.filter(t => t.dr > 0);
   const byUtr = new Map(); for (const t of credits) { const u = normUtr(t.utr); if (u && u.length >= 8) { if (!byUtr.has(u)) byUtr.set(u, []); byUtr.get(u).push(t); } }
   const byRef = new Map(); for (const t of credits) { const r = normUtr(t.ref); if (r && r.length >= 8) { if (!byRef.has(r)) byRef.set(r, []); byRef.get(r).push(t); } }
-  const byAmt = new Map(); for (const t of credits) { const k = Math.round(t.cr); if (!byAmt.has(k)) byAmt.set(k, []); byAmt.get(k).push(t); }
+  // amount → account → credits sorted by time: a debit only looks at credits of the same amount, in other accounts, inside the time window
+  const byAmt = new Map(); for (const t of credits) { const k = Math.round(t.cr); let m = byAmt.get(k); if (!m) byAmt.set(k, m = new Map()); let l = m.get(t.acctId); if (!l) m.set(t.acctId, l = []); l.push(t); }
+  for (const m of byAmt.values()) for (const l of m.values()) l.sort((a, b) => a.ts - b.ts);
+  const lbTs = (l, ts) => { let lo = 0, hi = l.length; while (lo < hi) { const mid = (lo + hi) >> 1; if (l[mid].ts < ts) lo = mid + 1; else hi = mid; } return lo; };
+  const maxWin = Math.max((st.windowMin || 0) * 60000, (st.unknownTimeWindowH || 0) * 3600000);
   const tol = t => Math.max(st.amtTolAbs || 0, (st.amtTolPct || 0) / 100 * t.dr);
   const win = (a, b) => (a.hasTime && b.hasTime) ? st.windowMin * 60000 : st.unknownTimeWindowH * 3600000;
   const inWin = (d, cr) => Math.abs(cr.ts - d.ts) <= win(d, cr) && cr.ts >= d.ts - win(d, cr);
@@ -40,6 +44,7 @@ function linkTransactions() {
   }
   // 3. beneficiary account / masked account / UPI / mobile named in the debit narration
   const acctsWithStmt = new Set(IX.txByAcct.keys());
+  const crByAcct = new Map(); for (const t of credits) { let l = crByAcct.get(t.acctId); if (!l) crByAcct.set(t.acctId, l = []); l.push(t); } for (const l of crByAcct.values()) l.sort((a, b) => a.ts - b.ts);
   const bySuffix = new Map(), byUpi = new Map(), byMob = new Map(); const addTo = (m, k, a) => { if (!k) return; if (!m.has(k)) m.set(k, []); m.get(k).push(a); };
   for (const a of S.cur.accts) { const n = normAcct(a.acctNo); for (let L = 3; L <= 8 && L <= n.length; L++) addTo(bySuffix, L + ':' + n.slice(-L), a); (a.kyc.upi || []).forEach(u => addTo(byUpi, u, a)); a.mobiles.concat(a.altMobiles).forEach(m => addTo(byMob, m, a)); }
   for (const d of debits) {
@@ -51,7 +56,8 @@ function linkTransactions() {
     if (!target && d.cpMobile) { const m = uniq((byMob.get(d.cpMobile) || []).filter(a => a.id !== d.acctId)); if (m.length === 1) { target = m[0]; why = `Mobile ${d.cpMobile} in narration is linked to ${m[0].acctNo}`; } }
     if (!target) continue;
     if (acctsWithStmt.has(target.id)) {
-      const cands = (IX.txByAcct.get(target.id) || []).filter(cr => cr.cr > 0 && ok(d, cr) && amtOk(d, cr) && inWin(d, cr)).sort((a, b) => Math.abs(a.ts - d.ts) - Math.abs(b.ts - d.ts));
+      const tl = crByAcct.get(target.id) || []; const cands = []; for (let i = lbTs(tl, d.ts - maxWin); i < tl.length && tl[i].ts <= d.ts + maxWin; i++) { const cr = tl[i]; if (ok(d, cr) && amtOk(d, cr) && inWin(d, cr)) cands.push(cr); }
+      cands.sort((a, b) => Math.abs(a.ts - d.ts) - Math.abs(b.ts - d.ts));
       if (cands.length) take(d, cands[0], 'STRONG', [why, 'Matching credit amount within time window']);
       else M.set(d.id, { credit: null, toAcct: target.id, strength: 'MODERATE', reasons: [why, 'No matching credit row found in the uploaded statement'] });
     } else M.set(d.id, { credit: null, toAcct: target.id, strength: 'MODERATE', reasons: [why, 'Statement of beneficiary account not yet uploaded'] });
@@ -60,7 +66,8 @@ function linkTransactions() {
   for (const d of debits) {
     if (M.has(d.id)) continue; if (['ATM', 'CASH', 'POS', 'CARD'].includes(d.channel)) continue;
     const cands = [];
-    for (let k = Math.round(d.dr - tol(d)) - 1; k <= Math.round(d.dr + tol(d)) + 1; k++) for (const cr of byAmt.get(k) || []) if (ok(d, cr) && amtOk(d, cr) && inWin(d, cr)) cands.push(cr);
+    scan: for (let k = Math.round(d.dr - tol(d)) - 1; k <= Math.round(d.dr + tol(d)) + 1; k++) { const m = byAmt.get(k); if (!m) continue;
+      for (const [aid, l] of m) { if (aid === d.acctId) continue; for (let i = lbTs(l, d.ts - maxWin); i < l.length && l[i].ts <= d.ts + maxWin; i++) { const cr = l[i]; if (ok(d, cr) && amtOk(d, cr) && inWin(d, cr)) { cands.push(cr); if (cands.length > 8) break scan; } } } }
     if (cands.length === 1) take(d, cands[0], 'POSSIBLE', [`Same amount ${inr(d.dr)} credited ${durTxt(cands[0].ts - d.ts)} ${cands[0].ts >= d.ts ? 'after' : 'before'}`, 'No UTR / account reference available — verify']);
     else if (cands.length > 1) ambiguous.push({ debit: d.id, cands: cands.slice(0, 8).map(x => x.id) });
   }
@@ -162,7 +169,7 @@ function runTrail() {
     retained: round2(sum(Array.from(acctRes.values()), r => r.retained)),
     unresolved: round2(sum(live.filter(f => f.toExt && f.toExt.kind === 'EXT'), f => f.amt)),
     pending: round2(sum(live.filter(f => f.pending), f => f.amt)),
-    maxLayer: Math.max(0, ...Array.from(acctRes.values()).map(r => r.layer || 0))
+    maxLayer: maxOf(0, Array.from(acctRes.values()).map(r => r.layer || 0))
   };
   const multiVictim = Array.from(acctRes.entries()).filter(([, r]) => uniq(r.origins.map(o => originAcct.get(o))).length > 1 || r.fromAccts.filter(x => compIds.has(x)).length > 1);
   S.derived = { L, flows: live, acctRes, layer, seeds, tot, byLayer, compIds, originAcct, multiVictim, at: Date.now() };
@@ -179,7 +186,7 @@ function traceForward(txId, depth = 99) {
   if (!start.length) { const m = d.L.R.get(txId); const t = IX.txById.get(txId); if (t && t.cr) frontier = d.flows.filter(f => f.fromAcct === t.acctId && f.ts >= t.ts); }
   while (frontier.length && lvl < depth) {
     const next = [];
-    for (const f of frontier) { if (seenF.has(f.id)) continue; seenF.add(f.id); if (seedOrigin && !f.parts.some(p => p.o === seedOrigin)) continue; out.push(Object.assign({ depth: lvl }, f)); if (f.toAcct) next.push(...d.flows.filter(x => x.fromAcct === f.toAcct && (!seedOrigin || x.parts.some(p => p.o === seedOrigin)))); }
+    for (const f of frontier) { if (seenF.has(f.id)) continue; seenF.add(f.id); if (seedOrigin && !f.parts.some(p => p.o === seedOrigin)) continue; out.push(Object.assign({ depth: lvl }, f)); if (f.toAcct) pushAll(next, d.flows.filter(x => x.fromAcct === f.toAcct && (!seedOrigin || x.parts.some(p => p.o === seedOrigin)))); }
     frontier = next; lvl++;
   }
   return out;

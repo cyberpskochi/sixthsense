@@ -136,7 +136,7 @@ const NODAL = {
   stemOf(dom) { let d = String(dom || '').toLowerCase().replace(/^(ext|ext-|in|mail|noexternalmail)\./, ''); if (/^noexternalmail\./.test(dom)) return 'noexternalmail'; d = d.replace(/\.(co|org|net|gov|nic|ac|bank|com)\.(in|au|kr|uk|jp)$|\.(com|in|co|bank|net|org|coop|ban|info|jp|io|app|ai)$/, ''); const p = d.split('.'); return p[p.length - 1]; },
   clean(t) { return String(t || '').replace(/^\[SHEET[^\]]*\]\s*/i, '').replace(/^\d{1,5}\s+/, '').replace(/\*{4,}/g, ' ').replace(/\b\d{2}-\d{2}-\d{4},?\s*\d{1,2}\s\d{2}\s\d{2}\s*(AM|PM)?/gi, ' ').replace(/\bN\/A\b|\bNot available\b/gi, ' ').replace(/\s+/g, ' ').trim(); },
   orgFromText(t) { if (!t) return ''; const dash = t.split(/\s+—\s+/); if (dash.length > 1) return dash[0].trim(); const m = t.slice(0, 110).match(/^(.*?\b(?:ltd|limited)\.?)(?=\s|$)/i) || t.match(/^(.*?\bbank\b)/i); return m ? m[1].replace(/[,.\s]+$/, '').trim() : ''; },
-  yearOf(t, src) { const m = String(t + ' ' + src).match(/(20[12]\d)/g); return m ? Math.max(...m.map(Number)) : null; },
+  yearOf(t, src) { const m = String(t + ' ' + src).match(/(20[12]\d)/g); return m ? maxOf(m.map(Number)) : null; },
   catFromSheet(c) { c = String(c || ''); return /bank|nbfc/i.test(c) ? 'BANK' : /payment|wallet|fintech/i.test(c) ? 'PAY' : /telecom|isp|dot/i.test(c) ? 'TEL' : /social|messag/i.test(c) ? 'SOC' : /e-?commerce|merchant|travel/i.test(c) ? 'ECOM' : /email|cloud|tech/i.test(c) ? 'TECH' : /registrar|domain/i.test(c) ? 'DOM' : /police/i.test(c) ? 'POL' : /govern|law|cert|regulat/i.test(c) ? 'GOV' : 'OTH'; },
   build(doc) {
     const stem2 = new Map(); NODAL_ORGS.forEach((o, i) => o[0].split('|').forEach(s => stem2.set(s, i)));

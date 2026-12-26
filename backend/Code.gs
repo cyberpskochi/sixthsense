@@ -26,6 +26,7 @@ var USER_COLS = ['email', 'name', 'role', 'status', 'addedAt', 'addedBy', 'lastL
 var LOG_COLS = ['ts', 'email', 'name', 'action', 'detail', 'ip'];
 var SAMPLE_COLS = ['id', 'ts', 'email', 'name', 'kind', 'bank', 'fileType', 'problem', 'note', 'size', 'fileId'];
 var SAMPLE_FOLDER = 'SIXTH SENSE — File samples';
+var BACKEND_V = 2; // v2: cached settings, longer token cache, batched activity logs (fewer quota calls with many users)
 
 // GET = warm-up ping (the app calls it when the sign-in screen opens so the script is awake before sign-in)
 function doGet() { return out_({ ok: true, app: 'SIXTH SENSE access backend', time: new Date().toISOString() }); }
@@ -47,11 +48,11 @@ function doPost(e) {
         return out_({ ok: true, status: 'pending', role: 'user' });
       }
       if (!me.name && req.name) { me.name = clip_(req.name, 80); writeUser_(me); }
-      queue_({ t: 'seen', email: who.email, ts: now_(), ip: ip });   // last-login time / IP written by the 1-minute flush
+      queue_({ t: 'seen', email: who.email, ts: now_(), ip: ip });   // last-login time / IP written by the 5-minute flush
       log_(who.email, me.name, me.status === 'approved' ? 'LOGIN' : 'LOGIN DENIED (' + me.status + ')', '', ip);
-      return out_({ ok: true, status: me.status, role: me.role, name: me.name });
+      return out_({ ok: true, v: BACKEND_V, status: me.status, role: me.role, name: me.name });
     }
-    if (a === 'check') return out_({ ok: true, status: me ? me.status : 'unknown', role: me ? me.role : 'user' });
+    if (a === 'check') { if (me && me.status === 'approved') logBatch_(who.email, me.name, req.entries, ip); return out_({ ok: true, v: BACKEND_V, status: me ? me.status : 'unknown', role: me ? me.role : 'user' }); }
 
     if (!me || me.status !== 'approved') return out_({ ok: false, error: 'Access not approved' });
 
@@ -75,9 +76,9 @@ function doPost(e) {
     }
 
     if (a === 'log') {
-      var en = req.entry || {};
-      log_(who.email, me.name, clip_(en.action, 60), clip_(en.detail, 300), ip);
-      return out_({ ok: true });
+      if (req.entries) logBatch_(who.email, me.name, req.entries, ip);
+      else { var en = req.entry || {}; log_(who.email, me.name, clip_(en.action, 60), clip_(en.detail, 300), ip); }
+      return out_({ ok: true, v: BACKEND_V });
     }
 
     if (me.role !== 'admin') return out_({ ok: false, error: 'Admin only' });
@@ -151,12 +152,16 @@ function verify_(token) {
   if (t.aud !== c.clientId && t.azp !== c.clientId) throw new Error('Token was not issued to SIXTH SENSE');
   if (String(t.email_verified) !== 'true' || !t.email) throw new Error('Google e-mail address not verified');
   var who = { email: String(t.email).toLowerCase() };
-  var ttl = Math.min(300, Math.max(0, parseInt(t.expires_in, 10) - 30)); if (ttl > 0) cache.put(key, JSON.stringify(who), ttl);
+  var ttl = Math.min(3300, Math.max(0, parseInt(t.expires_in, 10) - 60)); if (ttl > 0) cache.put(key, JSON.stringify(who), ttl); // one Google check per token (about an hour), not every 5 minutes
   return who;
 }
 
 /* ---------------- storage ---------------- */
-function cfg_() { var p = PropertiesService.getScriptProperties(); return { clientId: String(p.getProperty('CLIENT_ID') || '').trim(), admin: String(p.getProperty('ADMIN_EMAIL') || '').toLowerCase().trim() }; }
+var _CFG = null;
+function cfg_() { // read the two settings once and keep them in the script cache for 10 minutes (each property read counts against the daily quota)
+  if (_CFG) return _CFG; var cache = CacheService.getScriptCache(); var hit = cache.get('cfg_v1'); if (hit) { _CFG = JSON.parse(hit); return _CFG; }
+  var p = PropertiesService.getScriptProperties(); _CFG = { clientId: String(p.getProperty('CLIENT_ID') || '').trim(), admin: String(p.getProperty('ADMIN_EMAIL') || '').toLowerCase().trim() };
+  if (_CFG.clientId) cache.put('cfg_v1', JSON.stringify(_CFG), 600); return _CFG; }
 var _SS = null, _USERS = null;
 function book_() {
   if (_SS) return _SS;
@@ -195,9 +200,17 @@ function ensureMainAdmin_(admin) {
   else if (u.role !== 'admin' || u.status !== 'approved' || u.note !== 'main admin') { u.role = 'admin'; u.status = 'approved'; u.note = 'main admin'; writeUser_(u); }
   cache.put('mainok_' + admin, '1', 600);
 }
-/* Fast logging: entries go to a durable queue (Script properties, ~50 ms) and a 1-minute trigger
+/* Fast logging: entries go to a durable queue (Script properties, ~50 ms) and a 5-minute trigger
    (installed by setup) moves them into the Logs sheet. Admin log views flush first, so nothing is lost. */
 function log_(email, name, action, detail, ip) { queue_({ t: 'log', row: [now_(), safe_(email), safe_(name || ''), safe_(action), safe_(detail || ''), safe_(ip || '')] }); }
+/* many entries from one browser in one queue item (one property write instead of one per entry) */
+function logBatch_(email, name, entries, ip) {
+  if (!entries || !entries.length) return; var rows = [];
+  for (var i = 0; i < entries.length && i < 60; i++) { var en = entries[i] || {}; var ts = String(en.ts || ''); rows.push([/^\d{4}-\d{2}-\d{2}T/.test(ts) ? ts.slice(0, 24) : now_(), safe_(email), safe_(name || ''), safe_(clip_(en.action, 60)), safe_(clip_(en.detail, 300)), safe_(ip || '')]); }
+  var body = JSON.stringify({ t: 'logs', rows: rows }); if (body.length > 8500) { rows = rows.slice(0, 20); body = JSON.stringify({ t: 'logs', rows: rows }); }
+  try { PropertiesService.getScriptProperties().setProperty('q_' + Date.now() + '_' + Math.floor(Math.random() * 1e6), body); }
+  catch (e) { withLock_(function () { var sh = book_().getSheetByName('Logs'); sh.getRange(sh.getLastRow() + 1, 1, rows.length, LOG_COLS.length).setValues(rows); }); }
+}
 function queue_(o) {
   try { PropertiesService.getScriptProperties().setProperty('q_' + Date.now() + '_' + Math.floor(Math.random() * 1e6), JSON.stringify(o)); }
   catch (e) { if (o.t === 'log') withLock_(function () { book_().getSheetByName('Logs').appendRow(o.row); }); }
@@ -207,7 +220,7 @@ function flushLogs_() {
     var p = PropertiesService.getScriptProperties(); var all = p.getProperties(); var keys = Object.keys(all).filter(function (k) { return k.indexOf('q_') === 0; }).sort();
     if (!keys.length) return;
     var rows = [], seen = {};
-    keys.forEach(function (k) { try { var o = JSON.parse(all[k]); if (o.t === 'log') rows.push(o.row); else if (o.t === 'seen') seen[o.email] = o; } catch (e) { } });
+    keys.forEach(function (k) { try { var o = JSON.parse(all[k]); if (o.t === 'log') rows.push(o.row); else if (o.t === 'logs') (o.rows || []).forEach(function (r) { rows.push(r); }); else if (o.t === 'seen') seen[o.email] = o; } catch (e) { } });
     if (rows.length) { var sh = book_().getSheetByName('Logs'); sh.getRange(sh.getLastRow() + 1, 1, rows.length, LOG_COLS.length).setValues(rows); }
     var em = Object.keys(seen);
     if (em.length) { _USERS = null; var us = readUsers_(); var sh2 = users_(); var li = USER_COLS.indexOf('lastLogin');
@@ -231,8 +244,8 @@ function out_(o) { return ContentService.createTextOutput(JSON.stringify(o)).set
 function setup() {
   var c = cfg_(); if (!c.clientId || !c.admin) throw new Error('Set CLIENT_ID and ADMIN_EMAIL in Project Settings → Script properties first');
   ensureMainAdmin_(c.admin); Logger.log('Users & Logs sheet: ' + book_().getUrl());
-  // 1-minute trigger that writes queued log entries / last-login times to the sheet
+  // 5-minute trigger that writes queued log entries / last-login times to the sheet (the admin's Users page flushes first, so nothing is missed)
   ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'flushLogs') ScriptApp.deleteTrigger(t); });
-  ScriptApp.newTrigger('flushLogs').timeBased().everyMinutes(1).create();
-  folder_(); Logger.log('Log flush trigger installed (every minute).');
+  ScriptApp.newTrigger('flushLogs').timeBased().everyMinutes(5).create();
+  folder_(); Logger.log('Log flush trigger installed (every 5 minutes).');
 }

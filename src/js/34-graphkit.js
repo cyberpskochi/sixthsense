@@ -1,5 +1,5 @@
 /* ------------------------------ GraphKit: shared graph canvas + toolbar ------------------------------
-   Used by the Network Graph and the NCRP Graph. Layouts: Tree ↓, Tree →, Network (force), Radial.
+   Used by the Network Graph and the NCRP Graph. Layouts: Tree ↓, Tree →, Network (force).
    Node style: cards (boxes with layer badge) or dots. Search, focus-on-path, zoom, fit, fullscreen, PNG. */
 const GK_STATE = {};
 const GK_LIVE = new Map(); // key -> live cytoscape instance (destroyed on re-mount / view change so render loops never pile up)
@@ -10,9 +10,10 @@ const GraphKit = {
   mount(host, opt) {
     GraphKit.kill(opt.key); for (const [k, c] of GK_LIVE) { const ct = c.container && c.container(); if (!ct || !ct.isConnected) GraphKit.kill(k); }
     const big = opt.nodes.length > GK_BIG;
-    const st = GK_STATE[opt.key] = Object.assign({ layout: opt.defaultLayout || 'tree', style: 'auto', labels: true }, GK_STATE[opt.key] || {});
+    const st = GK_STATE[opt.key] = Object.assign({ layout: opt.defaultLayout || 'tree', style: 'auto', labels: opt.edges.length <= 60 }, GK_STATE[opt.key] || {});
     if (big && st.bigSet !== opt.nodes.length) { st.bigSet = opt.nodes.length; if (st.style === 'auto') st.style = 'dots'; st.labels = false; }
-    const lay = [['tree', 'flow', 'Tree ↓'], ['lr', 'list', 'Tree →'], ['net', 'nodes', 'Network'], ['radial', 'globe', 'Radial']];
+    const lay = [['tree', 'flow', 'Tree ↓'], ['lr', 'list', 'Tree →'], ['net', 'nodes', 'Network']].filter(x => !opt.layouts || opt.layouts.includes(x[0])); // v2: the circular (radial) layout is removed
+    if (!lay.some(x => x[0] === st.layout)) st.layout = lay.some(x => x[0] === opt.defaultLayout) ? opt.defaultLayout : lay[0][0];
     host.innerHTML = `<div class="gk" id="gkWrap">
       <div class="gk-bar">
         <div class="seg">${lay.map(([k, ic, t]) => `<button class="btn-sm ${st.layout === k ? 'on' : ''}" data-lay="${k}" title="${t} layout">${icon(ic)}<span>${t}</span></button>`).join('')}</div>
@@ -35,22 +36,23 @@ const GraphKit = {
     const cy = cytoscape({ container: $('#gkCv', host), elements: els, minZoom: 0.02, maxZoom: 3,
       textureOnViewport: big, hideEdgesOnViewport: big, hideLabelsOnViewport: big, motionBlur: false, pixelRatio: big ? 1 : 'auto',
       style: [
-        { selector: 'node', style: { 'background-color': 'data(color)', label: 'data(label)', color: '#dff6ff', 'font-size': 10, 'font-weight': 600, 'text-valign': 'center', 'text-halign': 'right', 'text-margin-x': 6, width: 'data(size)', height: 'data(size)', 'border-width': 2, 'border-color': '#070d1a', 'text-outline-color': '#070d1a', 'text-outline-width': 2 } },
-        { selector: 'node.card', style: { shape: 'round-rectangle', width: 'data(cw)', height: 'data(ch)', 'background-color': '#0f1b31', 'border-color': 'data(color)', 'border-width': 2, label: 'data(card)', 'text-wrap': 'wrap', 'text-max-width': 'data(cw)', 'text-halign': 'center', 'text-margin-x': 0, 'font-size': 10.5, 'line-height': 1.35, 'text-outline-width': 0, color: '#e6f4ff' } },
+        { selector: 'node', style: { 'background-color': 'data(color)', label: 'data(label)', color: '#dfe8f1', 'font-size': 10, 'font-weight': 600, 'text-valign': 'center', 'text-halign': 'right', 'text-margin-x': 6, width: 'data(size)', height: 'data(size)', 'border-width': 2, 'border-color': '#070d1a', 'text-outline-color': '#070d1a', 'text-outline-width': 2 } },
+        { selector: 'node.card', style: { shape: 'round-rectangle', width: 'data(cw)', height: 'data(ch)', 'background-color': '#0c1828', 'border-color': '#2a3c52', 'border-width': 1, label: 'data(card)', 'text-wrap': 'wrap', 'text-max-width': 'data(cw)', 'text-halign': 'center', 'text-margin-x': 0, 'font-size': 10.5, 'line-height': 1.35, 'text-outline-width': 0, color: '#e6f4ff' } },
         { selector: 'node.card[svg]', style: { label: '', 'background-image': 'data(svg)', 'background-fit': 'none', 'background-width': 'data(cw)', 'background-height': 'data(ch)', 'background-clip': 'node', 'background-image-smoothing': 'yes', 'background-image-containment': 'inside' } },
         { selector: 'node[shape]', style: { shape: 'data(shape)' } },
         { selector: 'node.card[shape]', style: { shape: 'round-rectangle' } },
-        { selector: 'edge', style: { width: 'data(w)', 'line-color': 'data(color)', 'target-arrow-color': 'data(color)', 'target-arrow-shape': 'triangle', 'arrow-scale': 0.9, 'curve-style': big ? 'straight' : 'bezier', opacity: .85 } },
+        { selector: 'edge', style: { width: 'mapData(w, 1, 8, 1.2, 3.2)', 'line-color': '#5b6b80', 'target-arrow-color': '#5b6b80', 'target-arrow-shape': 'triangle', 'arrow-scale': 0.8, 'curve-style': big ? 'straight' : 'bezier', opacity: .9 } },
+        { selector: 'edge[cash]', style: { 'line-color': '#8a4a4f', 'target-arrow-color': '#8a4a4f' } },
         { selector: 'edge[dash]', style: { 'line-style': 'dashed', 'target-arrow-shape': 'none' } },
-        { selector: 'edge.lbl[label]', style: { label: 'data(label)', 'text-events': 'yes', 'text-wrap': 'wrap', 'font-size': 9, color: '#070d1a', 'text-rotation': 'autorotate', 'text-background-color': '#dff6ff', 'text-background-opacity': 1, 'text-background-padding': 2, 'text-background-shape': 'round-rectangle', 'text-border-color': 'data(color)', 'text-border-width': 1, 'text-border-opacity': 1 } },
-        { selector: 'node.hdr', style: { shape: 'round-rectangle', width: 'data(cw)', height: 34, 'background-color': 'data(color)', 'background-opacity': 0.14, 'border-width': 1, 'border-color': 'data(color)', label: 'data(label)', color: 'data(color)', 'font-size': 12, 'font-weight': 800, 'text-valign': 'center', 'text-halign': 'center', 'text-margin-x': 0, 'text-wrap': 'wrap', 'text-max-width': 'data(cw)', 'text-outline-width': 0, events: 'no' } },
+        { selector: 'edge.lbl[label]', style: { label: 'data(label)', 'text-events': 'yes', 'text-wrap': 'wrap', 'font-size': 9.5, color: '#dfe8f1', 'text-rotation': 'none', 'text-background-color': '#0c1828', 'text-background-opacity': 1, 'text-background-padding': 3, 'text-background-shape': 'round-rectangle', 'text-border-color': '#2a3c52', 'text-border-width': 1, 'text-border-opacity': 1 } },
+        { selector: 'node.hdr', style: { shape: 'round-rectangle', width: 'data(cw)', height: 34, 'background-color': '#0c1828', 'background-opacity': 1, 'border-width': 1, 'border-color': 'data(color)', label: 'data(label)', color: '#dfe8f1', 'font-size': 12, 'font-weight': 700, 'text-valign': 'center', 'text-halign': 'center', 'text-margin-x': 0, 'text-wrap': 'wrap', 'text-max-width': 'data(cw)', 'text-outline-width': 0, events: 'no' } },
         { selector: '.dim', style: { opacity: 0.07 } },
         { selector: '.cut', style: { display: 'none' } },
-        { selector: 'node.blink', style: { 'border-width': 6, 'border-color': 'data(blink)', 'overlay-color': 'data(blink)', 'overlay-opacity': 0.25, 'overlay-padding': 6 } },
-        { selector: 'node[hold]', style: { 'border-width': 4, 'border-style': 'double', 'border-color': '#00ff9d' } },
-        { selector: 'edge:selected', style: { 'line-color': '#ffffff', 'target-arrow-color': '#ffffff', width: 5 } },
-        { selector: '.hit', style: { 'border-color': '#ff2e88', 'border-width': 5 } },
-        { selector: 'node:selected', style: { 'border-color': '#ffffff', 'border-width': 4 } }] });
+                { selector: 'node[hold]', style: { 'border-width': 2, 'border-color': '#2fbf4a' } },
+        { selector: 'edge:selected', style: { 'line-color': '#00e5ff', 'target-arrow-color': '#00e5ff', width: 3 } },
+        { selector: 'edge.hov', style: { label: 'data(label)', 'text-wrap': 'wrap', 'font-size': 10, color: '#dfe8f1', 'text-rotation': 'none', 'text-background-color': '#0c1828', 'text-background-opacity': 1, 'text-background-padding': 3, 'text-background-shape': 'round-rectangle', 'text-border-color': '#00e5ff', 'text-border-width': 1, 'text-border-opacity': 1, 'line-color': '#00e5ff', 'target-arrow-color': '#00e5ff', 'z-index': 99 } },
+        { selector: '.hit', style: { 'border-color': '#ffb300', 'border-width': 3 } },
+        { selector: 'node:selected', style: { 'border-color': '#00e5ff', 'border-width': 3 } }] });
     GK_LIVE.set(opt.key, cy);
     const applyStyle = () => { cy.batch(() => { const on = cardsOn(); const ns = cy.nodes().not('.hdr');
       if (on) ns.forEach(n => { if (!n.data('svg')) { const d = n.data(); n.data('svg', GraphKit.cardSvg(d._cl, d.badge || '', d.color || '#2f9bff', d.cw || 196, d.ch || 54)); } });
@@ -58,7 +60,7 @@ const GraphKit = {
     const runLayout = () => {
       cy.remove('.hdr'); applyStyle(); const card = cardsOn();
       if (st.layout === 'net') cy.layout({ name: 'cose', animate: false, nodeRepulsion: () => card ? 60000 : 14000, idealEdgeLength: () => card ? 220 : 110, nodeOverlap: 20, componentSpacing: 90, padding: 30, randomize: true }).run();
-      else if (st.layout === 'radial') { const dep = GraphKit.depths(cy, opt.roots); const mx = Math.max(0, ...dep.values()); cy.layout({ name: 'concentric', concentric: n => mx - (dep.get(n.id()) ?? mx), levelWidth: () => 1, minNodeSpacing: card ? 60 : 24, padding: 30, animate: false }).run(); }
+      else if (st.layout === 'radial') { const dep = GraphKit.depths(cy, opt.roots); const mx = maxOf(0, dep.values()); cy.layout({ name: 'concentric', concentric: n => mx - (dep.get(n.id()) ?? mx), levelWidth: () => 1, minNodeSpacing: card ? 60 : 24, padding: 30, animate: false }).run(); }
       else if (opt.strict) { const r = GraphKit.strictPositions(cy, st.layout === 'lr', card); cy.layout({ name: 'preset', positions: r.pos, fit: false }).run(); GraphKit.addHeaders(cy, r, opt.levelTitles || {}, st.layout === 'lr', card); return; }
       else cy.layout({ name: 'preset', positions: GraphKit.treePositions(cy, opt.roots, st.layout === 'lr', card), fit: true, padding: 30 }).run();
       cy.fit(undefined, 30);
@@ -70,7 +72,8 @@ const GraphKit = {
     cy.on('tap', 'node', e => { tip.hidden = true; opt.onTap && opt.onTap(e.target.id(), e.target.data()); });
     cy.on('tap', 'edge', e => { opt.onEdgeTap && opt.onEdgeTap(e.target.data()); });
     // blinking cash-out nodes (ATM / cheque …)
-    const blinkers = cy.nodes('[blink]'); if (blinkers.length) { let on = false; const t = setInterval(() => { if (!host.isConnected) return clearInterval(t); on = !on; blinkers.toggleClass('blink', on); }, 650); }
+    // v2: no blinking — cash-outs are marked by their red strip and badge. Hovering an arrow shows its amount.
+    cy.on('mouseover', 'edge', e => e.target.addClass('hov')); cy.on('mouseout', 'edge', e => e.target.removeClass('hov'));
     // layer squares: show / hide a whole layer
     const hidden = new Set(); const applyCut = () => { cy.batch(() => { cy.elements().removeClass('cut'); cy.nodes().filter(n => hidden.has(String(n.data('lk'))) || n.data('_cut')).addClass('cut'); cy.edges().filter(e => e.data('_cut') || e.source().hasClass('cut') || e.target().hasClass('cut')).addClass('cut'); }); };
     const hist = []; const undoBtn = $('#gkUndo', host); const syncUndo = () => { undoBtn.disabled = !hist.length; undoBtn.textContent = hist.length ? '↶ Undo (' + hist.length + ')' : '↶ Undo'; };
@@ -114,7 +117,7 @@ const GraphKit = {
     q.forEach(id => dep.set(id, 0));
     while (q.length) { const nx = []; for (const id of q) { const d = dep.get(id); cy.getElementById(id).outgoers('node').forEach(n => { if (!dep.has(n.id())) { dep.set(n.id(), d + 1); nx.push(n.id()); } }); } q = nx; }
     // nodes not reachable from a root: place them by their own layer (or after the deepest level)
-    const mx = Math.max(0, ...dep.values());
+    const mx = maxOf(0, dep.values());
     cy.nodes().forEach(n => { if (!dep.has(n.id())) { const l = n.data('layer'); dep.set(n.id(), Number.isFinite(l) && l < 50 ? l : mx + 1); } });
     return dep;
   },
@@ -123,10 +126,11 @@ const GraphKit = {
     const X = t => String(t ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
     const fit = (t, px, fs) => { t = String(t ?? ''); const max = Math.max(4, Math.floor(px / (fs * 0.56))); return t.length > max ? t.slice(0, max - 1) + '…' : t; };
     const bw = badge ? Math.max(24, Math.round(String(badge).length * 7 + 12)) : 0; const F = "font-family='Segoe UI,Arial,Helvetica,sans-serif'";
-    let out = `<svg xmlns='http://www.w3.org/2000/svg' width='${w}' height='${h}' viewBox='0 0 ${w} ${h}'><rect x='0' y='0' width='${w}' height='${h}' rx='6' fill='${X(color)}' fill-opacity='0.13'/>`;
-    if (badge) out += `<rect x='5' y='5' width='${bw}' height='16' rx='3' fill='${X(color)}'/><text x='${5 + bw / 2}' y='16.8' text-anchor='middle' ${F} font-size='10' font-weight='800' fill='#06101f'>${X(badge)}</text>`;
-    const [t0, ...rest] = lines; out += `<text x='${badge ? bw + 11 : 8}' y='17.5' ${F} font-size='11.5' font-weight='700' fill='#ffffff'>${X(fit(t0, w - (badge ? bw + 16 : 14), 11.5))}</text>`;
-    rest.forEach((t, i) => { out += `<text x='8' y='${34 + i * 13.5}' ${F} font-size='10' fill='${i === rest.length - 1 && rest.length > 2 ? X(color) : '#cfe3f5'}' ${i === rest.length - 1 && rest.length > 2 ? "font-weight='700'" : ''}>${X(fit(t, w - 14, 10))}</text>`; });
+    const dark = /^#(dc3c3d|1b64be|338ced|7d8ea3|8a9bb0)$/i.test(color); const ink = dark ? '#ffffff' : '#0e2a4f';
+    let out = `<svg xmlns='http://www.w3.org/2000/svg' width='${w}' height='${h}' viewBox='0 0 ${w} ${h}'><rect x='0' y='0' width='${w}' height='${h}' fill='#0c1828'/><rect x='0' y='0' width='4' height='${h}' fill='${X(color)}'/>`;
+    if (badge) out += `<rect x='10' y='5' width='${bw}' height='16' rx='3' fill='${X(color)}'/><text x='${10 + bw / 2}' y='16.8' text-anchor='middle' ${F} font-size='10' font-weight='700' fill='${ink}'>${X(badge)}</text>`;
+    const [t0, ...rest] = lines; out += `<text x='${badge ? bw + 16 : 12}' y='17.5' ${F} font-size='11.5' font-weight='700' fill='#eef3f8'>${X(fit(t0, w - (badge ? bw + 20 : 16), 11.5))}</text>`;
+    rest.forEach((t, i) => { const last = i === rest.length - 1 && rest.length > 2; out += `<text x='12' y='${34 + i * 13.5}' ${F} font-size='10' fill='${last ? '#eef3f8' : '#9fb3c8'}' ${last ? "font-weight='700'" : ''}>${X(fit(t, w - 18, 10))}</text>`; });
     return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(out + '</svg>');
   },
   /* Strict layer layout: one column (Tree →) or one row (Tree ↓) per level — a level is never wrapped
@@ -142,19 +146,25 @@ const GraphKit = {
       arr.sort((a, b) => ks.get(a.id()) - ks.get(b.id()) || (b.data('w8') || 0) - (a.data('w8') || 0) || String(a.id()).localeCompare(String(b.id())));
       arr.forEach((n, i) => order.set(n.id(), i));
     }
-    const cw = Math.max(120, ...cy.nodes().not('.hdr').map(n => n.data('cw') || 196)), ch = Math.max(30, ...cy.nodes().not('.hdr').map(n => n.data('ch') || 54));
-    const along = card ? (lr ? ch + 24 : cw + 34) : (lr ? 42 : 70); // spacing inside a level
+    const cw = maxOf(120, cy.nodes().not('.hdr').map(n => n.data('cw') || 196)), ch = maxOf(30, cy.nodes().not('.hdr').map(n => n.data('ch') || 54));
+    const along = card ? (lr ? ch + 24 : cw + 30) : (lr ? 42 : 70); // spacing inside a level
     const across = card ? (lr ? cw + 100 : ch + 110) : (lr ? 230 : 130); // spacing between levels
     const pos = {}, cols = [];
-    ds.forEach((d, k) => {
-      const arr = levels.get(d); const len = (arr.length - 1) * along;
-      arr.forEach((n, i) => { const a = lr ? i * along : i * along - len / 2, b = k * across; pos[n.id()] = lr ? { x: b, y: a } : { x: a, y: b }; });
-      cols.push({ lv: d, b: k * across, min: lr ? 0 : -len / 2, n: arr.length });
+    if (lr) ds.forEach((d, k) => {
+      const arr = levels.get(d);
+      arr.forEach((n, i) => { pos[n.id()] = { x: k * across, y: i * along }; });
+      cols.push({ lv: d, b: k * across, min: 0, n: arr.length });
     });
+    else { // top to bottom: each level is a band; a big level wraps into rows so it never becomes one endless line
+      const per = card ? 6 : 18, rowH = card ? ch + 26 : 46; let y = 0;
+      ds.forEach(d => { const arr = levels.get(d); const rows = Math.ceil(arr.length / per);
+        arr.forEach((n, i) => { const r = Math.floor(i / per), inRow = Math.min(per, arr.length - r * per); pos[n.id()] = { x: (i % per) * along - (inRow - 1) * along / 2, y: y + r * rowH }; });
+        cols.push({ lv: d, b: y, min: -(Math.min(per, arr.length) - 1) * along / 2, n: arr.length }); y += (rows - 1) * rowH + across; });
+    }
     return { pos, cols, cw, ch };
   },
   addHeaders(cy, r, titles, lr, card) {
-    const minA = Math.min(0, ...r.cols.map(c => c.min));
+    const minA = minOf(0, r.cols.map(c => c.min));
     const hw = card ? r.cw : 150;
     const add = r.cols.filter(c => titles[c.lv]).map(c => { const t = titles[c.lv]; const off = (card ? (lr ? r.ch / 2 : hw / 2 + 20) : 20) + (lr ? 44 : 30);
       return { group: 'nodes', classes: 'hdr', data: { id: 'H:' + c.lv, label: t.label, color: t.color || '#00e5ff', cw: lr ? hw : Math.max(hw, 170), lk: t.lk || '' }, position: lr ? { x: c.b, y: minA - off } : { x: minA - off - 60, y: c.b }, locked: true, selectable: false, grabbable: false }; });

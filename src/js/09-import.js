@@ -6,6 +6,7 @@ const IMPORT_KINDS = [
   { k: 'cdr', t: 'CDR', d: 'Call detail records of account-linked and alternate numbers (one or many files).' },
   { k: 'ipdr', t: 'IPDR', d: 'Telecom/ISP IP detail records to resolve a login IP + time (+port) to a subscriber number.' },
   { k: 'ncrp', t: 'NCRP money trail', d: 'NCRP layer-wise transaction / put-on-hold report. Sets layers and marks disputed transactions by UTR.' },
+  { k: 'upi', t: 'UPI app statements', d: 'Google Pay, PhonePe and Paytm statement PDFs downloaded from the app. Each becomes a UPI app account; payments are matched with bank statements by the UPI reference.' },
   { k: 'sms', t: 'SMS / OTP', d: 'Lawfully obtained SMS / OTP records.' },
   { k: 'atm', t: 'ATM database', d: 'Master list of ATM IDs with address / district / state / latitude-longitude. Stored once (encrypted) and used for every case.' },
   { k: 'psdb', t: 'Police stations list', d: 'All-India police stations with district, state, phone and latitude / longitude. Used to show the nearest police station to suspicious locations.' },
@@ -17,6 +18,8 @@ function findTemplate(kind, sig, bank) { return S.templates.find(t => t.kind ===
 
 async function parseQueued(q) {
   q.status = 'parsing'; renderQueue();
+  if (q.kind === 'upi' && /\.pdf$/i.test(q.file.name)) { try { await UPIX.parseQ(q); q.status = q.needsReview ? 'review' : 'ready'; } catch (e) { console.error(e); q.status = 'error'; q.err = e.message; } renderQueue(); return; }
+  if (q.kind === 'upi') q.kind = 'statement'; // Excel / CSV exported from an app: the normal statement reader
   try {
     const r = await readGrids(q.file, (p, m) => { q.msg = m; renderQueueRow(q); });
     q.hash = r.hash; q.type = r.type; q.rawGrids = r.grids;
@@ -90,14 +93,15 @@ async function commitQueued(q) {
   const sdrQueue = [];
   const rejects = [];
   for (const G of q.result) {
-    if (G.skip || !G.res) continue; rejects.push(...(G.res.rejects || []));
-    if (q.kind === 'statement') {
+    if (G.skip || !G.res) continue; pushAll(rejects, G.res.rejects || []);
+    if (q.kind === 'statement' || q.kind === 'upi') {
       for (const grp of G.res.groups) {
-        const no = grp.acctNo || q.opts.acctNo || G.meta.acctNo; if (!no) { rejects.push(...grp.txns.map(t => ({ row: t.src, reason: 'No account number', raw: t.raw }))); continue; }
-        const bank = G.bank !== 'GENERIC' ? bankByCode(G.bank).name : (bankByIfsc(G.meta.ifsc) || {}).name || '';
+        const no = grp.acctNo || q.opts.acctNo || G.meta.acctNo; if (!no) { pushAll(rejects, grp.txns.map(t => ({ row: t.src, reason: 'No account number', raw: t.raw }))); continue; }
+        const bank = G.upiApp ? G.upiApp + ' (UPI app)' : G.bank !== 'GENERIC' ? bankByCode(G.bank).name : (bankByIfsc(G.meta.ifsc) || {}).name || '';
         const role = q.opts.role !== 'AUTO' ? q.opts.role : '';
         const a = ensureAcct(no, { bank, ifsc: G.meta.ifsc, holder: q.opts.holder || G.meta.holder, role });
         if (role) a.role = role; if (q.opts.holder) a.holder = q.opts.holder; if (q.opts.upc) a.upc = q.opts.upc;
+        if (G.upiOwner) { a.kind = 'UPI app'; if (!a.holder && G.upiOwner.name) a.holder = G.upiOwner.name; if (G.upiOwner.num && /^\d{10}$/.test(G.upiOwner.num) && !a.mobiles.includes(G.upiOwner.num)) a.mobiles.push(G.upiOwner.num); if (G.upiOwner.email && !(a.emails || []).includes(G.upiOwner.email)) a.emails = (a.emails || []).concat([G.upiOwner.email]); }
         a.sources.push(impId);
         const existing = IX.txByAcct.get(a.id) || []; const keys = new Set(existing.map(dupKey));
         const newList = [];
@@ -109,7 +113,7 @@ async function commitQueued(q) {
           delete t.acctNoRaw; t.id = nextId('TX'); t.acctId = a.id; t.imp = impId; t.seq = i; t.conf = t.flags.includes('BAL_MISMATCH') ? 0.7 : (G.hdr.template ? 0.99 : 0.95); t.parser = CONFIG.PARSER_VERSION;
           newList.push(t); added++;
         });
-        c.txns.push(...newList);
+        pushAll(c.txns, newList);
         const all = existing.concat(newList);
         a.stmt = stmtStats(a, all, { opening: G.res.opening, closing: G.res.closing, period: G.meta.period });
         accts.push(a.acctNo);
@@ -159,8 +163,8 @@ async function commitQueued(q) {
   const rec = { id: impId, file: q.file.name, size: q.file.size, hash: q.hash, kind: q.kind, type: q.type, bank: (q.result[0] || {}).bank || '', at: nowStamp(), by: S.user ? S.user.email : 'local', added, dups, rejects: rejects.slice(0, 500), rejectCount: rejects.length, accts: uniq(accts), reviewed: !!q.reviewed, template: ((q.result[0] || {}).hdr || {}).template || '', balFails: q.kind === 'statement' ? sum(q.result, G => sum((G.res && G.res.groups) || [], g => g.balFails)) : 0, ocrPages: sum(q.result, G => G.g.ocrPages || 0) };
   c.work.imports.push(rec);
   if (q.kind === 'ncrp') { ncrpDeriveLayers(c.work.ncrp); for (const r of c.work.ncrp) if (r.layerDerived && r.acctNo) { const a = IX.acctByKey.get(acctKey(r.acctNo)); if (a && (a.layerNcrp == null || r.layer < a.layerNcrp)) a.layerNcrp = r.layer; } }
-  if (q.kind === 'statement') reorderAll();
-  rebuildIndexes(); if (q.kind === 'statement' || q.kind === 'ncrp') markSeedsFromNcrp();
+  if (q.kind === 'statement' || q.kind === 'upi') reorderAll();
+  rebuildIndexes(); if (q.kind === 'statement' || q.kind === 'upi' || q.kind === 'ncrp') markSeedsFromNcrp();
   markDirty(...PARTS.filter(p => p !== 'audit'));
   await audit('Imported ' + q.kind, `${q.file.name} sha256=${q.hash.slice(0, 16)}… added=${added} dups=${dups} rejected=${rejects.length}`);
   q.status = 'imported'; q.imported = rec;
@@ -186,8 +190,8 @@ function stmtStats(a, list, x = {}) {
   return {
     from: first ? first.ts : null, to: last ? last.ts : null, opening, closing: x.closing ?? (last ? last.bal : null), n: list.length,
     totDr: round2(sum(dr, t => t.dr)), totCr: round2(sum(cr, t => t.cr)), nDr: dr.length, nCr: cr.length,
-    maxDr: dr.length ? Math.max(...dr.map(t => t.dr)) : 0, maxCr: cr.length ? Math.max(...cr.map(t => t.cr)) : 0,
-    minDr: dr.length ? Math.min(...dr.map(t => t.dr)) : 0, minCr: cr.length ? Math.min(...cr.map(t => t.cr)) : 0,
+    maxDr: dr.length ? maxOf(dr.map(t => t.dr)) : 0, maxCr: cr.length ? maxOf(cr.map(t => t.cr)) : 0,
+    minDr: dr.length ? minOf(dr.map(t => t.dr)) : 0, minCr: cr.length ? minOf(cr.map(t => t.cr)) : 0,
     avgDr: dr.length ? round2(sum(dr, t => t.dr) / dr.length) : 0, avgCr: cr.length ? round2(sum(cr, t => t.cr) / cr.length) : 0,
     channels: Object.fromEntries(byCh), timeAvail: list.filter(t => t.hasTime).length
   };

@@ -15,6 +15,7 @@ function cdaLink(n) { const i = IX.numInfo.get(n); return i ? i.links.map(l => (
 function cdaLuhnCd(d14) { let s = 0; for (let i = 0; i < 14; i++) { let x = +d14[i]; if (i % 2 === 1) { x *= 2; if (x > 9) x -= 9; } s += x; } return (10 - s % 10) % 10; }
 function cdaImeiCheck(i15, i14) { if (i15.length === 15) { const cd = cdaLuhnCd(i15); return +i15[14] === cd ? 'Valid' : (+i15[14] === 0 ? 'Check digit zeroed by operator (should be ' + cd + ')' : 'Check digit wrong (should be ' + cd + ')'); } return '14 digits — check digit not given'; }
 function cdaHdrCat(h) {
+  const db = typeof SMSDB !== 'undefined' ? SMSDB.look(h) : null; if (db && db.cat) { const cm = { 'Bank': 'Bank / Payment', 'Payments / UPI / wallet': 'Bank / Payment', 'Telecom': 'Telecom operator', 'Shopping / food / delivery': 'E-commerce / services', 'Government / utilities': 'Government' }; return (cm[db.cat] || db.cat) + (db.name ? ' · ' + db.name : ''); }
   const n = String(h).toUpperCase().replace(/^[A-Z]{2}-/, '').replace(/[^A-Z0-9]/g, '');
   if (/SBI|HDFC|ICICI|AXIS|BOB|BARODA|PNB|CANARA|KOTAK|IDFC|YESB|FEDBNK|FEDERAL|IOB|UNION|INDUS|BOI|UCO|CBI|IDBI|RBL|KVB|KGB|KLGB|AUBANK|BANDHAN|DCB|CSB|JKB|PAYTM|PHONEPE|GPAY|BHIM|MOBIKWIK|FREECHARGE|NPCI|UPI|CRED|SLICE|BANK|BNK/.test(n)) return 'Bank / Payment';
   if (/AIRTEL|JIO|VODAF|VIL|BSNL|MTNL|IDEA|TELECOM/.test(n)) return 'Telecom operator';
@@ -34,6 +35,7 @@ function cdaCtx() {
   CDA.cache = X; return X;
 }
 const cdaMemo = (X, k, f) => k in X._ ? X._[k] : (X._[k] = f());
+const CDA_TABS_ALL = () => CDA_GROUPS.flatMap(g => g[1]);
 
 /* ---------- data builders (shared by screen and Excel export) ---------- */
 function cdaContacts(X) {
@@ -89,7 +91,7 @@ function cdaImei(X) {
       x.n++; x.forms.set(r.imei, (x.forms.get(r.imei) || 0) + 1); if (r.kind === 'SMS') x.sms++; else if (r.kind === 'DATA') x.data++; else x.calls++;
       if (r.imsi) x.imsis.set(r.imsi, (x.imsis.get(r.imsi) || 0) + 1); const ce = cdaCell(r); if (ce) x.cells.add(ce); x.days.add(dayKey(r.ts)); x.targets.add(r.target); x.first = Math.min(x.first, r.ts); x.last = Math.max(x.last, r.ts); x.rows.push(r);
     }
-    const imeis = Array.from(g.values()).map(x => { const i15 = Array.from(x.forms.entries()).sort((a, b) => b[1] - a[1])[0][0]; return Object.assign(x, { i15, tac: x.k.slice(0, 8), check: cdaImeiCheck(i15, x.k), model: CDA.tac ? (CDA.tac.get(x.k.slice(0, 8)) || '') : '' }); }).sort((a, b) => b.n - a.n);
+    const imeis = Array.from(g.values()).map(x => { const i15 = Array.from(x.forms.entries()).sort((a, b) => b[1] - a[1])[0][0]; return Object.assign(x, { i15, tac: x.k.slice(0, 8), check: cdaImeiCheck(i15, x.k), model: TACDB.model(x.k.slice(0, 8)) }); }).sort((a, b) => b.n - a.n);
     const sm = new Map();
     for (const r of X.rows) { if (!r.imsi) continue; let x = sm.get(r.imsi); if (!x) { x = { imsi: r.imsi, n: 0, imeis: new Set(), first: r.ts, last: r.ts, op: r.op || '', mcc: r.imsi.slice(0, 3), targets: new Set() }; sm.set(r.imsi, x); } x.n++; x.first = Math.min(x.first, r.ts); x.last = Math.max(x.last, r.ts); if (r.imei && r.imei.length >= 14) x.imeis.add(r.imei.slice(0, 14)); x.targets.add(r.target); if (!x.op && r.op) x.op = r.op; }
     const imsis = Array.from(sm.values()).sort((a, b) => b.n - a.n);
@@ -106,7 +108,7 @@ function cdaSmsData(X) {
       if (cdaIsHdr(r.other)) {
         let x = hdr.get(r.other); if (!x) { x = { h: r.other, cat: cdaHdrCat(r.other), n: 0, in: 0, out: 0, first: r.ts, last: r.ts, days: new Set() }; hdr.set(r.other, x); }
         x.n++; if (r.dir === 'OUT') x.out++; else x.in++; x.first = Math.min(x.first, r.ts); x.last = Math.max(x.last, r.ts); x.days.add(dayKey(r.ts));
-        if (x.cat === 'Bank / Payment') bank.push({ r, cat: x.cat });
+        if (x.cat.startsWith('Bank / Payment')) bank.push({ r, cat: x.cat });
       } else {
         let x = p2p.get(r.other); if (!x) { x = { num: r.other, n: 0, in: 0, out: 0, first: r.ts, last: r.ts, days: new Set() }; p2p.set(r.other, x); }
         x.n++; if (r.dir === 'OUT') x.out++; else x.in++; x.first = Math.min(x.first, r.ts); x.last = Math.max(x.last, r.ts); x.days.add(dayKey(r.ts));
@@ -119,7 +121,7 @@ function cdaSmsData(X) {
   });
 }
 function cdaBars(items, h = 90) {
-  const mx = Math.max(1, ...items.map(i => sum(i.parts, p => p.v)));
+  const mx = maxOf(1, items.map(i => sum(i.parts, p => p.v)));
   return `<div class="cda-bars" style="height:${h + 24}px">${items.map(i => { const t = sum(i.parts, p => p.v); return `<div class="cda-b" title="${esc(i.label + ': ' + i.parts.map(p => p.name + ' ' + p.v).join(', '))}"><div class="cda-s" style="height:${h}px"><div class="cda-st" style="height:${Math.round(t / mx * h)}px">${i.parts.map(p => `<i style="flex:${p.v};background:${p.c}"></i>`).join('')}</div></div><span>${esc(i.short)}</span></div>`; }).join('')}</div>`;
 }
 const CDA_C = { out: '#00e5ff', in: '#00ff9d', sms: '#ffb300', data: '#b388ff', unk: '#8fb3c9' };
@@ -205,7 +207,7 @@ function cdaImeiHtml(X) {
 function cdaSmsHtml(X) {
   const D_ = cdaSmsData(X); const sms = X.sms; const sIn = sms.filter(r => r.dir !== 'OUT').length, sOut = sms.length - sIn; const hdrN = sum(D_.hdr, x => x.n), p2pN = sum(D_.p2p, x => x.n);
   const SB = Array.from({ length: 24 }, () => [0, 0]); for (const r of sms) SB[cdaHr(r.ts)][r.dir === 'OUT' ? 1 : 0]++; const hrs = SB.map((v, h) => ({ label: String(h).padStart(2, '0') + ':00', short: String(h).padStart(2, '0'), parts: [{ name: 'Incoming', v: v[0], c: CDA_C.in }, { name: 'Outgoing', v: v[1], c: CDA_C.out }] }));
-  const cats = Array.from(groupBy(D_.hdr, x => x.cat).entries()).map(([k, l]) => ({ cat: k, hdrs: l.length, n: sum(l, x => x.n) })).sort((a, b) => b.n - a.n);
+  const cats = Array.from(groupBy(D_.hdr, x => String(x.cat).split(' · ')[0]).entries()).map(([k, l]) => ({ cat: k, hdrs: l.length, n: sum(l, x => x.n) })).sort((a, b) => b.n - a.n);
   const numA = n => `<a href="#" data-num="${esc(n)}" class="mono">${esc(n)}</a>`;
   if (!sms.length && !D_.recs.length) return emptyState('This CDR has no SMS events.');
   return `<div class="grid g6" style="margin-bottom:12px">${kpi('SMS events', nfmt(sms.length))}${kpi('Incoming', nfmt(sIn), '', 'rgba(0,255,157,.3)')}${kpi('Outgoing', nfmt(sOut), '', 'rgba(0,229,255,.3)')}${kpi('Service / header SMS', nfmt(hdrN), D_.hdr.length + ' senders', 'rgba(255,179,0,.3)')}${kpi('Person-to-person SMS', nfmt(p2pN), D_.p2p.length + ' numbers', 'rgba(179,136,255,.3)')}${kpi('Bank / payment SMS', nfmt(D_.bank.length), 'possible transaction alerts', 'rgba(255,77,94,.3)')}</div>
@@ -258,13 +260,15 @@ VIEWS.cdrsum = async el => {
   if (!c.telecom.cdr.length) { el.innerHTML = pageHead('CDR Analysis', 'Call summary, day / night location, IMEI-wise and SMS analysis of every uploaded CDR.') + emptyState('Upload a CDR first.', `<button class="btn-p" id="toCdr">⇪ Upload CDR</button>`); $('#toCdr', el).onclick = () => go('up_cdr'); return; }
   if (CDA.num !== '*' && !tel.byTarget.has(CDA.num)) CDA.num = tel.targets[0].num;
   if (CDA.tab === 'loc') { try { await GEO.ready(); } catch { } }
+  if (['imei', 'links', 'report'].includes(CDA.tab)) { try { await TACDB.load(); } catch { } } else TACDB.load();
+  if (['sms', 'svc', 'report'].includes(CDA.tab)) { try { await SMSDB.load(); } catch { } }
   let enr = null; try { await CELLDB.loadSdr(); enr = await CELLDB.autoEnrich(); } catch (e) { console.warn(e); } if (S.view !== 'cdrsum') return;
   const X = cdaCtx();
   const meta = c.telecom.meta || {};
   const tlabel = t => { const m = meta[t.num] || {}; const i = IX.numInfo.get(t.num); return t.num + ' · ' + (m.name || (i && i.links[0] && (i.links[0].label || i.links[0].role)) || 'not linked') + ' · ' + nfmt(t.n) + ' events'; };
-  el.innerHTML = pageHead('CDR Analysis', 'Each CDR split into call summary, contacts, day / night location, date-wise activity, IMEI & SIM, and SMS. Locations are CDR / cell-site correlation only.', `<button id="cdaX" class="btn-p">⇩ Export all tabs (Excel)</button>`) +
+  el.innerHTML = pageHead('CDR Analyzer', 'One CDR or all CDRs together: summary, contacts, location, journey, silent gaps, roaming, handsets, SMS headers, call chains, links between numbers and a Malayalam / English report. Places are cell-site correlation only.', `<button id="cdaX" class="btn-p">⇩ Export all tabs (Excel)</button>`) +
     `<div class="card" style="padding:12px 16px;margin-bottom:12px"><div class="row"><b>Target</b><select id="cdaTg" style="min-width:340px">${tel.targets.length > 1 ? `<option value="*" ${CDA.num === '*' ? 'selected' : ''}>All numbers — combined (${nfmt(c.telecom.cdr.length)} events)</option>` : ''}${tel.targets.map(t => `<option value="${esc(t.num)}" ${CDA.num === t.num ? 'selected' : ''}>${esc(tlabel(t))}</option>`).join('')}</select><span class="small dim">${esc(cdaT(X.rows[0].ts))} → ${esc(cdaT(X.rows[X.rows.length - 1].ts))}</span></div></div>
-    <div class="tabs">${CDA_TABS.map(([k, l]) => `<button data-tab="${k}" class="${CDA.tab === k ? 'on' : ''}">${l}</button>`).join('')}</div><div id="cdaB"></div>`;
+    ${cdaTabsHtml()}<div id="cdaB"></div>`;
   const B = $('#cdaB', el);
   B.addEventListener('click', e => { const a = e.target.closest('[data-v]'); if (a) go(a.dataset.v); });
   $$('[data-tab]', el).forEach(b => b.onclick = () => { CDA.tab = b.dataset.tab; go('cdrsum'); });
@@ -272,7 +276,8 @@ VIEWS.cdrsum = async el => {
   $('#cdaX', el).onclick = () => { try { cdaExport(X); } catch (e) { console.error(e); toast('Export failed: ' + e.message, 'err'); } };
   const bindNums = () => $$('[data-num]', B).forEach(x => x.onclick = e => { e.preventDefault(); openNumber(x.dataset.num); });
   try {
-    if (CDA.tab === 'summary') { const sd = CDA.num !== '*' ? CELLDB.getSdr(CDA.num) : null; B.innerHTML = (sd ? sdrHtml(sd, 'Subscriber details (SDR) — ' + CDA.num) : '') + cdaSummary(X); }
+    if (CDA_PLUS[CDA.tab]) await CDA_PLUS[CDA.tab](B, X, el);
+    else if (CDA.tab === 'summary') { const sd = CDA.num !== '*' ? CELLDB.getSdr(CDA.num) : null; B.innerHTML = (sd ? sdrHtml(sd, 'Subscriber details (SDR) — ' + CDA.num) : '') + cdaSummary(X); }
     else if (CDA.tab === 'contacts') {
       B.innerHTML = cdaContactsHtml(X); const cols = cdaContactCols(X); const all = cdaContacts(X);
       const vt = vtable($('#cdaCT', B), { cols, rows: all, height: 480, onClick: r => openNumber(r.num) });

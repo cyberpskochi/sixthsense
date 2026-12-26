@@ -62,12 +62,14 @@ function bindQueue(host) {
 }
 const colName = i => { let s = ''; i++; while (i) { const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; };
 function reviewModal(q) {
+  if (q.kind === 'upi') { const m = modal({ title: 'UPI statement — ' + esc(q.file.name), size: 'sm', body: `<p>${esc((q.reasons || []).join(' · ') || 'Check this statement.')}</p>${q.summary && q.summary.rows ? `<p class="small">${nfmt(q.summary.rows)} payments were read${q.summary.rej ? ', ' + q.summary.rej + ' rows could not be read (listed in Data quality after import)' : ''}.</p>` : ''}`, foot: `<button data-c>Close</button>${q.summary && q.summary.rows ? '<button class="btn-p" id="uvOk">Import</button>' : ''}` });
+    $('[data-c]', m.el).onclick = () => m.close(); if ($('#uvOk', m.el)) $('#uvOk', m.el).onclick = () => { q.reviewed = true; q.status = 'ready'; m.close(); renderQueue(); }; return; }
   let gi = 0;
   const m = modal({ title: 'Parser review — ' + esc(q.file.name), body: '<div id="rv"></div>', foot: `<label class="row small" style="margin-right:auto"><input type="checkbox" id="rvTpl" checked> Save confirmed mapping as template for this bank/format</label><button id="rvRep" title="Send a masked sample of this file to the developer">⚑ Report file problem</button><button data-c>Cancel</button><button id="rvApply">Re-parse with mapping</button><button class="btn-p" id="rvOk">Confirm & import</button>` });
   if ($('#rvRep', m.el)) $('#rvRep', m.el).onclick = () => sampleModal(q);
   const draw = () => {
     const G = q.grids[gi]; if (!G) { $('#rv', m.el).innerHTML = emptyState('No table could be found in this file. ' + (q.grids[0] && q.grids[0].g.noTable ? 'PDF text was extracted but no statement header row was detected.' : '')); return; }
-    const hdr = G.hdr; const rows = G.g.rows; const ncol = Math.max(...rows.slice(0, 60).map(r => r.length));
+    const hdr = G.hdr; const rows = G.g.rows; const ncol = maxOf(rows.slice(0, 60).map(r => r.length));
     const fields = Object.keys(FIELDS[q.kind].f);
     const headerCells = r => (rows[r] || []).map(cellText);
     const colOpts = sel => `<option value="">— none —</option>` + Array.from({ length: ncol }, (_, i) => `<option value="${i}" ${sel === i ? 'selected' : ''}>${colName(i)}: ${esc(String(headerCells(hdr.row)[i] || '').slice(0, 26))}${hdr.rows === 2 ? ' ' + esc(String(headerCells(hdr.row + 1)[i] || '').slice(0, 14)) : ''}</option>`).join('');

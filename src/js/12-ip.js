@@ -44,7 +44,7 @@ function IPX() {
   // complainant baseline vs disputed sessions
   const seeds = D().seeds; const compAlerts = [];
   for (const cid of D().compIds) {
-    const list = byAcct.get(cid) || []; const firstSeed = Math.min(...seeds.filter(s => s.acctId === cid).map(s => s.ts));
+    const list = byAcct.get(cid) || []; const firstSeed = minOf(seeds.filter(s => s.acctId === cid).map(s => s.ts));
     const base = new Set(list.filter(l => l.ts < firstSeed - 864e5).map(l => l.ip));
     for (const s of seeds.filter(s => s.acctId === cid)) { const lg = txLogin.get(s.id); if (!lg) continue; const newIp = !base.has(lg.ip); const other = ipAcc.has(lg.ip) ? Array.from(ipAcc.get(lg.ip).keys()).filter(a => a !== cid) : []; if (newIp || other.length) compAlerts.push({ tx: s.id, ip: lg.ip, newIp, baseline: base.size, otherAccts: other }); }
   }

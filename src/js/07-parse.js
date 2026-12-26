@@ -28,9 +28,29 @@ async function readGrids(file, onProg) {
     const rows = best[1] >= 2 ? lines.map(l => splitDelim(l, best[0])) : lines.map(l => l.trim().split(/\s{2,}/).map(x => x.trim()));
     return { hash, type: best[1] >= 2 ? 'TEXT' : 'REPORT', grids: [{ sheet: 'text', rows, rowRef: rows.map((_, i) => ({ row: i + 1 })), rawLines: text.split(/\r?\n/).slice(0, 80) }] };
   }
+  if (buf.byteLength > 1.5e6) { // big workbook: read it in a background worker so the screen does not freeze
+    try { onProg && onProg(0, 'Reading the workbook in the background…'); const grids = await XLSXW.grids(buf, /\.csv$/.test(name)); return { hash, grids, type: /\.csv$/.test(name) ? 'CSV' : 'EXCEL' }; }
+    catch (e) { console.warn('worker read failed, reading on the page', e); }
+  }
   const wb = XLSX.read(buf, { type: 'array', cellDates: false, cellNF: true, raw: /\.csv$/.test(name), dense: true });
   return { hash, grids: wbGrids(wb), type: /\.csv$/.test(name) ? 'CSV' : 'EXCEL' };
 }
+/* Background workbook reader: the same SheetJS file (integrity-checked) runs in a Web Worker built from a blob, and
+   sends back the grids. Falls back to the page if a worker cannot be started.                                       */
+const XLSXW = {
+  url: null,
+  async src() {
+    if (this.url) return this.url; const L = (LIBS.scripts || []).find(x => x.g === 'xlsx'); if (!L) throw new Error('xlsx library entry missing');
+    const r = await fetch(L.src, { integrity: L.sri, mode: 'cors', credentials: 'omit' }); if (!r.ok) throw new Error('library ' + r.status); const lib = await r.text();
+    const body = `${lib}\n;const pad=n=>String(n).padStart(2,'0');\n${cellVal.toString()}\n${wbGrids.toString()}\nself.onmessage=e=>{try{const wb=XLSX.read(new Uint8Array(e.data.buf),{type:'array',cellDates:false,cellNF:true,raw:!!e.data.csv,dense:true});self.postMessage({ok:1,grids:wbGrids(wb)});}catch(er){self.postMessage({ok:0,err:String(er&&er.message||er)});}};`;
+    this.url = URL.createObjectURL(new Blob([body], { type: 'text/javascript' })); return this.url;
+  },
+  async grids(buf, csv) {
+    const w = new Worker(await this.src()); const copy = buf.slice(0);
+    try { return await new Promise((res, rej) => { const t = setTimeout(() => rej(new Error('worker timeout')), 600000); w.onmessage = e => { clearTimeout(t); e.data.ok ? res(e.data.grids) : rej(new Error(e.data.err)); }; w.onerror = e => { clearTimeout(t); rej(new Error(e.message || 'worker error')); }; w.postMessage({ buf: copy, csv }, [copy]); }); }
+    finally { w.terminate(); }
+  }
+};
 function wbGrids(wb) {
   const grids = [];
   for (const sn of wb.SheetNames) {
@@ -117,8 +137,8 @@ function layoutTable(pages, classify = layClassify, opt = {}) {
     if (lineFields[i].size >= 2 && dt && money && (lineFields[i].size >= 3 || !LAY_SUMMARY.test(L[i].text))) cands.push({ i, sc, blk: blk.sort((a, b) => a - b) });
   }
   if (!cands.length) return null;
-  const topSc = Math.max(...cands.map(c => c.sc)); const best = cands.find(c => c.sc >= topSc - 1);
-  const H = best.blk.map(i => L[i]); const hy0 = Math.min(...H.map(l => l.y)), hy1 = Math.max(...H.map(l => l.y)); const hPage = L[best.i].page;
+  const topSc = maxOf(cands.map(c => c.sc)); const best = cands.find(c => c.sc >= topSc - 1);
+  const H = best.blk.map(i => L[i]); const hy0 = minOf(H.map(l => l.y)), hy1 = maxOf(H.map(l => l.y)); const hPage = L[best.i].page;
   const hdrSig = new Set(H.flatMap(l => l.words.map(w => w.s.toLowerCase())));
   const isRepeatHeader = l => { const ws = l.words.map(w => w.s.toLowerCase()); const hit = ws.filter(w => hdrSig.has(w)).length; return hit >= 2 && hit >= ws.length * 0.6; };
   // 3 · data lines
@@ -138,7 +158,7 @@ function layoutTable(pages, classify = layClassify, opt = {}) {
   }
   if (data.length < 2) return null;
   // 4 · columns from gutters
-  const xs = data.flatMap(l => l.words.map(w => [w.x, w.x + w.w])); let minX = Math.min(...xs.map(a => a[0]), ...H.flatMap(l => l.words.map(w => w.x))), maxX = Math.max(...xs.map(a => a[1]));
+  const xs = data.flatMap(l => l.words.map(w => [w.x, w.x + w.w])); let minX = minOf(xs.map(a => a[0]), H.flatMap(l => l.words.map(w => w.x))), maxX = maxOf(xs.map(a => a[1]));
   const span = maxX - minX; const RES = 0.5; const nb = Math.ceil(span / RES) + 2; const cov = new Float32Array(nb);
   const dl0 = data.filter(l => l.kind === 'data'); const rowLike = dl0.filter(l => l.words.length >= 2 && l.words.some(w => layIsAmt(w.s) || LAY_DATE.test(w.s))); const dl = rowLike.length >= 3 ? rowLike : dl0;
   for (const l of dl) for (const w of l.words) { if (w.w > span * 0.45) continue; const a = Math.floor((w.x - minX) / RES), b = Math.ceil((w.x + w.w - minX) / RES); for (let i = Math.max(0, a); i < Math.min(nb, b); i++) cov[i]++; }
@@ -173,7 +193,7 @@ function layoutTable(pages, classify = layClassify, opt = {}) {
   { // money headings ↔ amount columns in left-to-right order when the counts agree
     const cl = []; for (const w of hw.slice().sort((a, b) => a.x - b.x)) { const k = cl[cl.length - 1]; if (k && w.x < k.x1 + 6) { k.x1 = Math.max(k.x1, w.x + w.w); k.ws.push(w); } else cl.push({ x0: w.x, x1: w.x + w.w, ws: [w] }); }
     const money = cl.filter(k => ['debit', 'credit', 'amount', 'balance'].includes(classify(k.ws.map(w => w.s).join(' '))));
-    const maxAmt = Math.max(0, ...cols.map(c => c.hasAmt || 0)); const numCols = cols.filter(c => c.hasAmt >= Math.max(3, maxAmt * 0.3));
+    const maxAmt = maxOf(0, cols.map(c => c.hasAmt || 0)); const numCols = cols.filter(c => c.hasAmt >= Math.max(3, maxAmt * 0.3));
     if (money.length >= 2 && money.length === numCols.length) { money.forEach((k, i) => { (numCols[i].labels = numCols[i].labels || []).push(...k.ws); }); const used = new Set(money.flatMap(k => k.ws)); hw = hw.filter(w => !used.has(w)); }
   }
   for (const w of hw) {
@@ -396,14 +416,14 @@ function ncrpRefineMap(cells, map) {
     if (map[f] === undefined || map[t] !== undefined) continue;
     const idx = keys.map((k, i) => (i === map[f] || !used.has(i)) && k && like(f, k) && !/disput|hold/.test(k) ? i : -1).filter(i => i >= 0);
     if (idx.length < 2) continue;
-    const first = Math.min(...idx); const rest = idx.filter(i => i !== first && (f !== 'utr' || /utr|transactionid|txnid|rrn/.test(keys[i])));
+    const first = minOf(idx); const rest = idx.filter(i => i !== first && (f !== 'utr' || /utr|transactionid|txnid|rrn/.test(keys[i])));
     const second = rest.find(i => keys[i] === keys[first]) ?? rest[0]; if (second === undefined) continue;
     map[f] = first; map[t] = second; used.add(first); used.add(second);
   }
   // Report with a separate onward UTR: a single amount / date column sitting in the action block (after the
   // beneficiary account / action columns) describes the onward transaction, not the credit into the layer account.
   if (map.toUtr !== undefined) {
-    const gs = Math.min(...[map.toAcct, map.status, map.toBank].filter(v => v !== undefined && v > (map.acctNo ?? -1)), map.toUtr);
+    const gs = minOf([map.toAcct, map.status, map.toBank].filter(v => v !== undefined && v > (map.acctNo ?? -1)), map.toUtr);
     for (const [f, t] of [['amount', 'toAmount'], ['date', 'toDate']]) if (map[t] === undefined && map[f] !== undefined && map[f] > gs) { map[t] = map[f]; delete map[f]; }
   }
   // the beneficiary account of the action must come after the layer account

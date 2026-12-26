@@ -53,7 +53,7 @@ VIEWS.patterns = el => {
     Object.assign(PAT, { from: $('#pF', el).value, to: $('#pT', el).value, amount: $('#pA', el).value, tol: $('#pTol', el).value, dir: $('#pD', el).value, acct: $('#pAc', el).value });
     const q = { from: PAT.from ? Date.parse(PAT.from + 'T00:00:00Z') : null, to: PAT.to ? Date.parse(PAT.to + 'T00:00:00Z') : null, days: PAT.days, amount: +PAT.amount || 0, tol: +PAT.tol || 0, dir: PAT.dir, accts: PAT.acct ? new Set([PAT.acct]) : null };
     const r = patternQuery(q); const list = r.rows; killCharts();
-    const hm = heatDowHour(list); const mx = Math.max(1, ...hm.flat());
+    const hm = heatDowHour(list); const mx = maxOf(1, hm.flat());
     const we = list.filter(t => [0, 6].includes(dow(t.ts))).length;
     const micro = microTxns(c.work.settings.microMax).filter(x => !q.accts || q.accts.has(x.t.acctId));
     $('#pOut', el).innerHTML = `<div class="grid g6" style="margin-bottom:12px">${kpi('Transactions', nfmt(list.length))}${kpi('Amount', inrShort(sum(list, t => t.dr || t.cr)))}${kpi('Weekend share', list.length ? Math.round(100 * we / list.length) + '%' : '—', we + ' on Sat/Sun')}${kpi('Accounts', uniq(list.map(t => t.acctId)).length)}${kpi('UPI IDs', uniq(list.map(t => t.upi).filter(Boolean)).length)}${kpi('Mobiles', uniq(list.map(t => t.cpMobile).filter(Boolean)).length)}</div>

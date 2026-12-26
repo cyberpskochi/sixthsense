@@ -126,9 +126,10 @@ function ncrpModelBuild(f) {
   return { rows, N, E, H, fraud: round2(fraud), disputedN: seenL1.size, victimId, issues, roots: Array.from(N.values()).filter(n => n.layer === 0).map(n => n.id) };
 }
 
-const NLAYER_COL = ['#00e676', '#ffb300', '#00e5ff', '#b388ff', '#4d7cff', '#ff4fa3', '#c6ff00', '#ffffff', '#26c6da', '#ff8a65'];
-const nlc = l => NLAYER_COL[Math.max(0, l ?? 9) % NLAYER_COL.length];
-const NEXIT_COL = { ATM: '#ff3b30', CHEQUE: '#e040fb', AEPS: '#ff9100', POS: '#ffd180', CASH: '#ff3b30', UPI: '#18ffff', DEBIT: '#b0bec5' };
+/* v2 evidence palette: complainant neutral, layers one blue light → dark (an order, not categories), cash-outs red only */
+const NLAYER_COL = ['#c9d6e3', '#b6d5f8', '#6aabf1', '#338ced', '#1b64be'];
+const nlc = l => l == null || l > 50 ? '#7d8ea3' : NLAYER_COL[Math.min(Math.max(0, l), NLAYER_COL.length - 1)];
+const NEXIT_COL = { ATM: '#dc3c3d', CHEQUE: '#dc3c3d', AEPS: '#dc3c3d', CASH: '#dc3c3d', POS: '#8a9bb0', UPI: '#8a9bb0', DEBIT: '#8a9bb0' };
 function ncrpLayers(m) { const by = new Map(); for (const n of m.N.values()) { if (n.exit || n.unknown || n.layer === 0 || n.layer == null) continue; if (!by.has(n.layer)) by.set(n.layer, []); by.get(n.layer).push(n); } return by; }
 function ncrpFlowStrip(m) {
   const by = ncrpLayers(m); const ls = Array.from(by.keys()).sort((a, b) => a - b); const iss = m.issues.orphan.length + m.issues.assumed.length;
@@ -145,20 +146,20 @@ VIEWS.ncrp = async el => {
   const c = S.cur; await GEO.ready();
   const acks = uniq(c.work.ncrp.map(r => r.ackNo).filter(Boolean));
   if (!c.work.ncrp.length) {
-    el.innerHTML = pageHead('NCRP Graph', 'Money trail straight from the NCRP (I4C) transaction report — layers, onward transfers, ATM / cheque / AEPS cash-outs and put-on-hold amounts.') +
+    el.innerHTML = pageHead('NCRP money trail', 'Money trail straight from the NCRP (I4C) transaction report — layers, onward transfers, ATM / cheque / AEPS cash-outs and put-on-hold amounts.') +
       `<div class="card">${emptyState('No NCRP report imported in this case yet.<br><span class="small dim">Download the transaction details Excel of the complaint from the NCRP / I4C portal and import it here. Several acknowledgement numbers can be imported into one case.</span>', `<button class="btn-p" id="nImp">⇪ Import NCRP report</button>`)}</div>`;
     $('#nImp', el).onclick = () => go(isQuick(c) ? 'start' : 'up_ncrp'); return;
   }
   const m = ncrpModel(); const all = Array.from(m.N.values()); const accts = all.filter(n => !n.exit && !n.unknown && n.layer !== 0);
   const actSum = k => round2(sum(m.H.filter(h => h.kind === 'cash' && h.action === k), h => h.amount));
   const holdTot = round2(sum(accts, n => n.hold)); const banks = uniq(accts.map(n => n.bank).filter(Boolean));
-  const maxL = Math.max(0, ...accts.map(n => n.layer || 0)); const ifscs = uniq(accts.map(n => n.ifsc).filter(Boolean));
+  const maxL = maxOf(0, accts.map(n => n.layer || 0)); const ifscs = uniq(accts.map(n => n.ifsc).filter(Boolean));
   const states = uniq(ifscs.map(i => (GEO.info(i) || {}).state).filter(Boolean));
   const transfers = m.H.filter(h => h.kind === 'money' && h.action === 'TRANSFER');
   const byLayer = ncrpLayers(m);
   const layersSorted = Array.from(byLayer.keys()).sort((a, b) => a - b);
   const issuesN = m.issues.orphan.length + m.issues.assumed.length;
-  el.innerHTML = pageHead('NCRP Graph', 'Layer-wise money trail from the NCRP / I4C report. Click any account box or amount on an arrow for date, time, UTR and branch details.', `<button id="nImp">${isQuick(c) ? '⇪ Upload / change NCRP file' : '⇪ Import NCRP'}</button><button id="nXl">⇩ Export trail</button><button class="btn-p" id="nLet">✉ Letters for these banks</button>`) +
+  el.innerHTML = pageHead('NCRP money trail', 'Layer-wise money trail from the NCRP / I4C report — tables first; open the graph below when you need it. Click any row for date, time, UTR and branch details.', `<button id="nImp">${isQuick(c) ? '⇪ Upload / change NCRP file' : '⇪ Import NCRP'}</button><button id="nXl">⇩ Export trail</button><button class="btn-p" id="nLet">✉ Letters for these banks</button>`) +
     `<div class="grid g6 ncrp-kpis" style="margin-bottom:22px">
       ${kpi('Fraud amount', inrShort(m.fraud), `${nfmt(m.disputedN)} disputed transaction(s)`, 'rgba(255,77,94,.35)')}
       ${kpi('Amount on hold', inrShort(holdTot), m.fraud ? Math.round(holdTot / m.fraud * 100) + '% of fraud amount' : '', 'rgba(255,179,0,.35)')}
@@ -176,8 +177,8 @@ VIEWS.ncrp = async el => {
       <span class="chip ${NCRPF.cash ? 'on' : ''}" id="fCash" style="cursor:pointer">ATM / cash-outs</span>
       <span class="small dim">States: ${esc(states.join(', ') || '—')}</span>
     </div></div>
-    <div id="nBig"></div><div id="nGraph" style="margin-bottom:14px"></div>
-    <div class="card"><div class="tabs" id="nTabs">${[['trail', 'Money trail (hop by hop)'], ['map', 'Map (by IFSC)'], ['layers', 'Layer summary'], ['banks', 'Bank summary'], ['check', 'Report check' + (issuesN ? ' ⚠' : '')], ['rows', 'NCRP rows']].map(([k, t]) => `<button data-t="${k}" class="${NCRPF.tab === k ? 'on' : ''}">${esc(t)}</button>`).join('')}</div><div id="nTab"></div></div>`;
+    <div class="card"><div class="tabs" id="nTabs">${[['trail', 'Money trail (hop by hop)'], ['map', 'Map (by IFSC)'], ['layers', 'Layer summary'], ['banks', 'Bank summary'], ['check', 'Report check' + (issuesN ? ' ⚠' : '')], ['rows', 'NCRP rows']].map(([k, t]) => `<button data-t="${k}" class="${NCRPF.tab === k ? 'on' : ''}">${esc(t)}</button>`).join('')}</div><div id="nTab"></div></div>
+    <div class="card nc-gcard" style="margin-top:16px"><div class="row sb" style="flex-wrap:wrap;gap:10px"><div><h3 style="margin:0">Money trail graph</h3><div class="small dim">Layer by layer, left to right. Opens only when you want it, so large trails stay fast.</div></div><button class="${NCRPF.graph ? '' : 'btn-p'}" id="nGsw">${NCRPF.graph ? '✕ Hide graph' : '◈ Show graph'}</button></div><div id="nBig" style="margin-top:10px"></div><div id="nGraph"></div></div>`;
   $('#nImp', el).onclick = () => go(isQuick(c) ? 'start' : 'up_ncrp');
   $('#fAck', el).onchange = e => { NCRPF.ack = e.target.value; go('ncrp'); };
   $('#fL', el).onchange = e => { NCRPF.maxL = +e.target.value; go('ncrp'); };
@@ -186,7 +187,9 @@ VIEWS.ncrp = async el => {
   $('#fCash', el).onclick = () => { NCRPF.cash = NCRPF.cash ? 0 : 1; go('ncrp'); };
   $('#nLet', el).onclick = () => { LET.src = 'ncrp'; LET.bank = NCRPF.bank || ''; go('letters'); };
   if ($('.nc-warn', el)) $('.nc-warn', el).onclick = () => { NCRPF.tab = 'check'; drawTab(); $('#nTabs', el).scrollIntoView({ behavior: 'smooth' }); };
-  // ---------- graph ----------
+  // ---------- graph (only on request: the page opens on the tables) ----------
+  $('#nGsw', el).onclick = () => { NCRPF.graph = NCRPF.graph ? 0 : 1; if (NCRPF.graph) { drawGraph(); $('#nGsw', el).textContent = '✕ Hide graph'; $('#nGsw', el).classList.remove('btn-p'); setTimeout(() => $('#nGraph', el).scrollIntoView({ behavior: 'smooth', block: 'start' }), 60); } else { GraphKit.kill('ncrp'); $('#nGraph', el).innerHTML = ''; $('#nBig', el).innerHTML = ''; $('#nGsw', el).textContent = '◈ Show graph'; $('#nGsw', el).classList.add('btn-p'); } };
+  const drawGraph = () => {
   let show = all.filter(n => !NCRPF.maxL || (n.layer ?? 0) <= NCRPF.maxL);
   if (NCRPF.bank) { const keep = new Set(); const byT = groupBy(Array.from(m.E.values()), e => e.target), byS = groupBy(Array.from(m.E.values()), e => e.source);
     const up = id => { if (keep.has('u' + id)) return; keep.add('u' + id); keep.add(id); (byT.get(id) || []).forEach(e => up(e.source)); };
@@ -220,16 +223,18 @@ VIEWS.ncrp = async el => {
   });
   const EL = Array.from(m.E.values()).filter(e => e.amount >= (NCRPF.min || 0));
   const edges = EL.map((e, i) => { const h = e.hops[0] || {}; const when = h.ts ? fmtDate(h.ts) + (h.hasTime ? ' ' + fmtTime(h.ts).slice(0, 5) : '') : '';
-    return { id: 'ne' + i, ei: i, source: e.source, target: e.target, label: '₹' + nfmt(Math.round(e.amount)) + (e.n > 1 ? ' ×' + e.n : '') + (h.mode && e.n === 1 ? ' · ' + h.mode : '') + (when ? '\n' + when : ''), w: 1.2 + Math.min(6, Math.max(0, Math.log10(e.amount + 1) - 2.5)), color: e.kind === 'cash' ? (NEXIT_COL[(m.N.get(e.target) || {}).exit] || '#ff6e40') : nlc((m.N.get(e.target) || {}).layer), dash: e.kind === 'cash' ? 1 : undefined }; });
+    return { id: 'ne' + i, ei: i, source: e.source, target: e.target, cash: (m.N.get(e.target) || {}).exit && /ATM|CHEQUE|CASH|AEPS/.test((m.N.get(e.target) || {}).exit) ? 1 : undefined, label: '₹' + nfmt(Math.round(e.amount)) + (e.n > 1 ? ' ×' + e.n : '') + (h.mode && e.n === 1 ? ' · ' + h.mode : '') + (when ? '\n' + when : ''), w: 1.2 + Math.min(6, Math.max(0, Math.log10(e.amount + 1) - 2.5)), color: e.kind === 'cash' ? (NEXIT_COL[(m.N.get(e.target) || {}).exit] || '#ff6e40') : nlc((m.N.get(e.target) || {}).layer), dash: e.kind === 'cash' ? 1 : undefined }; });
   const lays = uniq(show.filter(n => !n.exit && n.layer != null).map(n => n.layer)).sort((a, b) => a - b); const exits = uniq(show.filter(n => n.exit).map(n => n.exit));
   const titles = {}; lays.forEach(l => { const ns = show.filter(n => !n.exit && (n.layer ?? 0) === l && !n.unknown); titles[l] = { label: l === 0 ? 'COMPLAINANT' : `LAYER ${l}  ·  ${ns.length} a/c  ·  ${inrShort(sum(ns, n => n.in))}`, color: nlc(l), lk: 'L' + l }; });
   uniq(show.filter(n => n.exit).map(n => n.layer == null ? 99.5 : n.layer + 0.5)).forEach(v => { titles[v] = { label: v > 99 ? 'CASH-OUT · NOT LINKED' : 'CASH-OUT  ·  L' + Math.floor(v), color: '#ff6e40' }; });
   if (show.some(n => !n.exit && n.layer == null)) titles[99] = { label: 'NOT LINKED TO THE TRAIL', color: '#8a94a6', lk: 'Lnull' };
-  GraphKit.mount($('#nGraph', el), { key: 'ncrp', file: 'ncrp_graph', defaultLayout: 'lr', strict: true, levelTitles: titles, nodes, edges, roots: m.roots,
+  GraphKit.mount($('#nGraph', el), { key: 'ncrp', file: 'ncrp_graph', defaultLayout: 'lr', layouts: ['tree', 'lr'], strict: true, levelTitles: titles, nodes, edges, roots: m.roots,
     layers: lays.map(l => ({ key: 'L' + l, label: l === 0 ? 'V' : 'L' + l, color: nlc(l), title: l === 0 ? 'victim accounts' : 'layer ' + l })).concat(exits.map(x => ({ key: 'X' + x, label: x === 'CHEQUE' ? 'CHQ' : x, color: NEXIT_COL[x] || '#ff6e40', title: ACT_NAME[x] }))),
     stats: [{ label: 'Fraud amount', value: inrShort(m.fraud), cls: 'adm' }, { label: 'Hold', value: inrShort(holdTot) }],
-    legend: lays.map(l => `<span><i style="background:${nlc(l)}"></i>${l === 0 ? 'Complainant' : 'Layer ' + l}</span>`).join('') + exits.map(x => `<span><i class="blinkdot" style="background:${NEXIT_COL[x] || '#ff6e40'}"></i>${ACT_NAME[x]}</span>`).join('') + '<span><i style="background:none;border:3px double #00ff9d"></i>Amount on hold</span><span class="dim">Click a box or an amount on an arrow for date · time · UTR · branch</span>',
+    legend: lays.map(l => `<span><i style="background:${nlc(l)}"></i>${l === 0 ? 'Complainant' : 'Layer ' + l}</span>`).join('') + exits.map(x => `<span><i style="background:${NEXIT_COL[x] || '#ff6e40'}"></i>${ACT_NAME[x]}</span>`).join('') + '<span><i style="background:none;border:3px double #00ff9d"></i>Amount on hold</span><span class="dim">Click a box or an amount on an arrow for date · time · UTR · branch</span>',
     onTap: id => ncrpNodeModal(m, id), onEdgeTap: d => ncrpEdgeModal(m, EL[d.ei]) });
+  };
+  if (NCRPF.graph) drawGraph();
   // ---------- tabs ----------
   const hopCols = [
     { label: 'Layer', get: h => h.kind === 'cash' ? 'L' + h.layer + ' cash-out' : h.layer === 1 ? 'L1 (disputed)' : 'L' + h.layer },
@@ -263,7 +268,7 @@ VIEWS.ncrp = async el => {
       $('#ncTiles', host).onchange = async e => { S.prefs.mapTiles = e.target.checked; await savePrefs(); drawTab(); };
       if (typeof L === 'undefined') { $('#ncMap', host).innerHTML = emptyState('Map library not loaded.'); return; }
       if (window.NC_MAP) { try { NC_MAP.remove(); } catch { } } const map = window.NC_MAP = geoBaseMap($('#ncMap', host), tilesOn); const b = [];
-      const mx = Math.max(1, ...pts.map(p => p.n.in || 0));
+      const mx = maxOf(1, pts.map(p => p.n.in || 0));
       for (const g of cl) L.circle([g.lat, g.lon], { radius: Math.max(10000, g.maxKm * 500 + 6000), color: '#ff6e40', weight: 2, dashArray: '6 6', fill: true, fillOpacity: 0.06 }).addTo(map).bindTooltip(`${g.pts.length} accounts within 10 km · ${esc(g.place)}`);
       const jit = new Map();
       for (const p of pts) { const k = p.lat.toFixed(3) + ',' + p.lon.toFixed(3); const j = jit.get(k) || 0; jit.set(k, j + 1); const ll = [p.lat + (j ? 0.004 * Math.cos(j * 2.4) * Math.ceil(j / 6) : 0), p.lon + (j ? 0.004 * Math.sin(j * 2.4) * Math.ceil(j / 6) : 0)]; b.push(ll);

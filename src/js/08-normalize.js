@@ -126,6 +126,8 @@ function normIpLog(grid, hdr, opts) {
   return { rows: out, rejects };
 }
 
+/* v2: LRN / B-party circle (state of the other number), call forwarding and the raw call type — only kept when present */
+function cdrExtra(row, get, ct) { const o = {}; const l = cellText(get(row, 'lrn')).replace(/\s/g, ''); if (l && l !== '-') o.lrn = l.slice(0, 12); const b = cellText(get(row, 'bCircle')).trim(); if (b && b !== '-') o.bcirc = b.slice(0, 40); const f = normPhone(cellText(get(row, 'fwd'))); if (f) o.fwd = f; if (/FORWARD|DIVERT|REDIRECT|\bCF[UBN]?\b/.test(ct)) o.ct = ct.slice(0, 30); return o; }
 function normCdr(grid, hdr, opts) {
   const { map } = hdr; const rows = grid.rows; const start = hdr.row + (hdr.rows || 1); const rejects = [];
   const get = (row, f) => map[f] !== undefined ? row[map[f]] : '';
@@ -137,11 +139,13 @@ function normCdr(grid, hdr, opts) {
     const cnt = new Map(); for (let r = start; r < Math.min(rows.length, start + 2000); r++) { const a = normPhone(cellText(get(rows[r], 'aParty'))), b = normPhone(cellText(get(rows[r], 'bParty'))); [a, b].forEach(x => x && cnt.set(x, (cnt.get(x) || 0) + 1)); }
     const top = Array.from(cnt).sort((a, b) => b[1] - a[1])[0]; if (top) target = top[0];
   }
+  let tgtCol = ''; if (map.target !== undefined) { const cnt = new Map(); for (let r = start; r < Math.min(rows.length, start + 2000); r++) { const v = normPhone(cellText(get(rows[r], 'target'))); if (v && v.length >= 10) cnt.set(v, (cnt.get(v) || 0) + 1); } const top = Array.from(cnt).sort((a, b) => b[1] - a[1])[0]; if (top && top[1] >= 0.6 * Math.min(2000, rows.length - start)) tgtCol = top[0]; }
   if (!target && map.target === undefined) { const m = (opts.fileName + ' ' + preText(grid, hdr.row)).match(/(?:\+?91)?([6-9]\d{9})/); if (m) target = m[1]; }
   const out = [];
   for (let r = start; r < rows.length; r++) {
     const row = rows[r]; const ref = grid.rowRef[r] || { row: r + 1 };
     let tgt = map.target !== undefined ? normPhone(cellText(get(row, 'target'))) : target;
+    if (map.target !== undefined && !(tgt && tgt.length >= 10) && tgtCol) tgt = tgtCol; // a blank / header value in the target column: the file's target number
     const hdrId = v => { v = String(cellText(v) || '').toUpperCase().replace(/\s/g, ''); return /[A-Z]/.test(v) && v.length >= 4 && v.length <= 20 ? v : ''; }; // bank / service SMS headers e.g. VM-SBIINB
     let a = normPhone(cellText(get(row, 'aParty'))) || hdrId(get(row, 'aParty')), b = normPhone(cellText(get(row, 'bParty'))) || hdrId(get(row, 'bParty'));
     if (!a && !b) continue;
@@ -156,7 +160,7 @@ function normCdr(grid, hdr, opts) {
     if (/IN|MTC|INCOMING|TERM/.test(ct) && !/OUT/.test(ct)) dir = 'IN'; else if (/OUT|MOC|OUTGOING|ORIG/.test(ct)) dir = 'OUT';
     const kind = /SMS|SMT|SMO/.test(ct) ? 'SMS' : /GPRS|DATA|PDP|INTERNET/.test(ct) ? 'DATA' : 'CALL';
     const dur = parseInt(String(cellText(get(row, 'duration'))).replace(/[^\d:]/g, '').split(':').reduce((s, x) => s * 60 + (+x || 0), 0)) || 0;
-    out.push({ target: tgt, other, dir, kind, ts: d.ts + (opts.tzShiftMin || 0) * 60000, hasTime: d.hasTime, dur, cell: cellText(get(row, 'cellId')).replace(/\s/g, ''), lastCell: cellText(get(row, 'lastCell')).replace(/\s/g, ''), lac: cellText(get(row, 'lac')), imei: cellText(get(row, 'imei')).replace(/\D/g, ''), imsi: cellText(get(row, 'imsi')).replace(/\D/g, ''), roam: cellText(get(row, 'roaming')), op: cellText(get(row, 'operator')), addr: cellText(get(row, 'address')).slice(0, 160), lat: parseFloat(cellText(get(row, 'lat'))) || null, lon: parseFloat(cellText(get(row, 'lon'))) || null, src: { file: opts.fileName, sheet: grid.sheet, page: ref.page || null, row: ref.row } });
+    out.push({ target: tgt, other, dir, kind, ts: d.ts + (opts.tzShiftMin || 0) * 60000, hasTime: d.hasTime, dur, cell: cellText(get(row, 'cellId')).replace(/\s/g, ''), lastCell: cellText(get(row, 'lastCell')).replace(/\s/g, ''), lac: cellText(get(row, 'lac')), imei: cellText(get(row, 'imei')).replace(/\D/g, ''), imsi: cellText(get(row, 'imsi')).replace(/\D/g, ''), roam: cellText(get(row, 'roaming')), op: cellText(get(row, 'operator')), addr: cellText(get(row, 'address')).slice(0, 160), lat: parseFloat(cellText(get(row, 'lat'))) || null, lon: parseFloat(cellText(get(row, 'lon'))) || null, ...cdrExtra(row, get, ct), src: { file: opts.fileName, sheet: grid.sheet, page: ref.page || null, row: ref.row } });
   }
   let sdr = null; try { sdr = (typeof cdrSdr === 'function') ? cdrSdr(grid, hdr) : null; } catch { }
   if (sdr) sdr.src = opts.fileName || '';
@@ -195,7 +199,7 @@ function normNcrp(grid, hdr, opts) {
     out.push({ ackNo: cellText(get('ackNo')), layer: isNaN(lay) ? null : lay, fromAcct, acctNo, toAcct: toAcct && toAcct !== acctNo ? toAcct : '', bank: cellText(get('bank')),
       ifsc: map.acctNo !== undefined && toAcct ? '' : ifsc, toIfsc: map.acctNo !== undefined && toAcct ? ifsc : '',
       utr, amount: parseAmount(get('amount')).v || 0, disputed: parseAmount(get('disputed')).v || 0, hold: parseAmount(get('hold')).v || 0, ts: d ? d.ts : null, hasTime: d ? d.hasTime : false,
-      status, action: ncrpAction(status + ' ' + cellText(get('remarks'))), remarks: cellText(get('remarks')), atmId: cellText(get('atmId')).toUpperCase().replace(/\s/g, ''), atmPlace: cellText(get('atmPlace')),
+      status, action: ((a1 => a1 && a1 !== 'OTHER' ? a1 : (ncrpAction(cellText(get('remarks'))) || a1))(ncrpAction(status))), remarks: cellText(get('remarks')), atmId: cellText(get('atmId')).toUpperCase().replace(/\s/g, ''), atmPlace: cellText(get('atmPlace')),
       toBank: cellText(get('toBank')), toUtr: cellText(get('toUtr')).replace(/\s/g, '').toUpperCase(), toAmount: parseAmount(get('toAmount')).v || 0, toTs: (parseDateTime(get('toDate')) || {}).ts || null,
       chequeNo: cellText(get('chequeNo')), mid: cellText(get('mid')), tid: cellText(get('tid')), merchant: cellText(get('merchant')), actionDate: cellText(get('actionDate')),
       src: { file: opts.fileName, sheet: grid.sheet, row: (grid.rowRef[r] || {}).row } });
@@ -252,15 +256,15 @@ function ncrpDeriveLayers(rows) {
     const l = byUtr.get(k + '|' + normUtr(r.utr)) ?? byAcct.get(k); const nl = l ?? null; if (r.layer !== nl) { r.layer = nl; r.layerDerived = nl != null; n++; } }
   return n;
 }
-function ncrpAction(s) {
+function ncrpAction(s) { // whole words only: "account holder" is not a hold, "deposit" is not POS, "present" is not "sent"
   s = String(s || '').toLowerCase();
-  if (/hold|lien|freez/.test(s)) return 'HOLD';
-  if (/atm/.test(s)) return 'ATM';
-  if (/cheque|chq/.test(s)) return 'CHEQUE';
-  if (/aeps|aadhaar/.test(s)) return 'AEPS';
-  if (/pos|purchase|merchant/.test(s)) return 'POS';
-  if (/transfer|moved|sent|credited/.test(s)) return 'TRANSFER';
-  if (/withdraw|cash/.test(s)) return 'CASH';
+  if (/\b(put on hold|on hold|hold|held|lien|lien marked|freeze|frozen|freezed|debit freeze)\b/.test(s)) return 'HOLD';
+  if (/\batm\b|atm withdrawal|withdrawal through atm/.test(s)) return 'ATM';
+  if (/\b(cheque|chq|check)\b/.test(s)) return 'CHEQUE';
+  if (/\baeps\b|aadhaar enabled|aadhar enabled/.test(s)) return 'AEPS';
+  if (/\b(pos|purchase|merchant|e-?commerce)\b/.test(s)) return 'POS';
+  if (/\b(transfer|transferred|moved|sent|credited)\b/.test(s)) return 'TRANSFER';
+  if (/\b(withdraw|withdrawn|withdrawal|cash)\b/.test(s)) return 'CASH';
   return s.trim() ? 'OTHER' : '';
 }
 const idLike = v => { v = String(v || '').toUpperCase().replace(/\s/g, ''); return v.length >= 5 && v.length <= 16 && /^[A-Z0-9]+$/.test(v) && /\d/.test(v) && /[A-Z]/.test(v) ? v : ''; };

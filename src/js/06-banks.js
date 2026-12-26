@@ -102,7 +102,8 @@ const FIELDS = {
       cellId: ['firstcellid', 'cellid', 'firstcgi', 'cgi', 'cellglobalid', 'startcellid', 'firstcellglobalid', 'celltowerid', 'firstcell'], lastCell: ['lastcellid', 'lastcgi', 'endcellid'],
       lac: ['lac', 'firstlac', 'locationareacode'], imei: ['imei', 'imeino'], imsi: ['imsi', 'imsino'], roaming: ['roaming', 'roamingcircle', 'circle', 'roamnw'],
       operator: ['operator', 'tsp', 'serviceprovider', 'network'], address: ['firstcelladdress', 'celladdress', 'address', 'siteaddress', 'towerlocation', 'location', 'firstcellsiteaddress'],
-      lat: ['latitude', 'lat', 'firstcelllat'], lon: ['longitude', 'long', 'lon', 'lng', 'firstcelllong']
+      lat: ['latitude', 'lat', 'firstcelllat'], lon: ['longitude', 'long', 'lon', 'lng', 'firstcelllong'],
+      lrn: ['lrn', 'lrnno', 'lrnnumber', 'lrnbparty', 'lrncalledno', 'lrnofbparty'], bCircle: ['bpartycircle', 'calledcircle', 'othercircle', 'translationoflrn', 'lrntranslation', 'bpartycirclename'], fwd: ['callforwardingno', 'callforwarding', 'forwardedno', 'forwardednumber', 'cfno', 'divertedno', 'callforwardno', 'redirectingno', 'redirectednumber', 'callforwardnumber']
     }
   },
   ipdr: {

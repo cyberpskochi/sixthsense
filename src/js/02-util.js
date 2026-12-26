@@ -3,6 +3,12 @@ const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
 const esc = v => String(v ?? '').replace(/[&<>"'`]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;','`':'&#96;'}[c]));
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+/* Largest / smallest of numbers and arrays (or any list). Math.max(...bigArray) crashes with "Maximum call stack size
+   exceeded" once an array has about 100,000 items — a 10 MB NCRP trail has more — so every such call uses these. */
+function maxOf(...parts) { let m = -Infinity; for (const p of parts) { if (p != null && typeof p === 'object' && typeof p[Symbol.iterator] === 'function') { for (const v of p) if (v > m) m = v; } else if (p > m) m = p; } return m; }
+/* Append a long list without spreading it into function arguments (same stack limit as above). */
+function pushAll(arr, items) { if (items) for (let i = 0; i < items.length; i++) arr.push(items[i]); return arr; }
+function minOf(...parts) { let m = Infinity; for (const p of parts) { if (p != null && typeof p === 'object' && typeof p[Symbol.iterator] === 'function') { for (const v of p) if (v < m) m = v; } else if (p < m) m = p; } return m; }
 const tick = () => new Promise(r => setTimeout(r, 0));
 const uniq = a => Array.from(new Set(a));
 const sum = (a, f = x => x) => a.reduce((s, x) => s + (+f(x) || 0), 0);

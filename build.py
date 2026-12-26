@@ -54,7 +54,7 @@ def build(client_id='__GOOGLE_CLIENT_ID__', out='dist/CFITS.html'):
            "style-src 'unsafe-inline' https://accounts.google.com/gsi/style https://fonts.googleapis.com; "
            "img-src data: blob: https://*.googleusercontent.com https://*.gstatic.com https://tile.openstreetmap.org; "
            "connect-src 'self' https://www.googleapis.com https://oauth2.googleapis.com https://accounts.google.com https://cdn.jsdelivr.net https://script.google.com https://script.googleusercontent.com https://api.ipify.org https://ifsc.razorpay.com https://ipwho.is https://rdap.apnic.net blob: data:; "
-           "frame-src https://accounts.google.com; worker-src blob:; font-src data: https://fonts.gstatic.com; "
+           "frame-src https://accounts.google.com; worker-src blob:; media-src blob:; font-src data: https://fonts.gstatic.com; "
            "form-action 'none'; base-uri 'none'; object-src 'none'")
     html = (SRC / 'shell.html').read_text()
     html = html.replace('__CSS__', css).replace('__LIBS__', tags).replace('__CSP__', csp)

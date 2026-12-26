@@ -14,7 +14,7 @@ function T() {
   // targets summary
   const targets = Array.from(byTarget.entries()).map(([t, rows]) => {
     const ts = rows.map(r => r.ts); const others = countBy(rows.filter(r => r.other), r => r.other);
-    return { num: t, n: rows.length, first: Math.min(...ts), last: Math.max(...ts), inc: rows.filter(r => r.dir === 'IN').length, out: rows.filter(r => r.dir === 'OUT').length, contacts: others.size, imeis: uniq(rows.map(r => r.imei).filter(Boolean)), cells: uniq(rows.map(r => r.cell).filter(Boolean)).length, info: IX.numInfo.get(t) };
+    return { num: t, n: rows.length, first: minOf(ts), last: maxOf(ts), inc: rows.filter(r => r.dir === 'IN').length, out: rows.filter(r => r.dir === 'OUT').length, contacts: others.size, imeis: uniq(rows.map(r => r.imei).filter(Boolean)), cells: uniq(rows.map(r => r.cell).filter(Boolean)).length, info: IX.numInfo.get(t) };
   }).sort((a, b) => b.n - a.n);
   // a. direct contact between known numbers
   const directM = new Map();
@@ -34,7 +34,7 @@ function T() {
     if (uniq(rows.map(r => r.target)).length < 2) continue; rows.sort((a, b) => a.ts - b.ts);
     for (let i = 0; i < rows.length && coloc.length < 3000; i++) for (let j = i + 1; j < rows.length && rows[j].ts - rows[i].ts <= 15 * 60000; j++) if (rows[j].target !== rows[i].target) coloc.push({ cell, a: rows[i].target, b: rows[j].target, ta: rows[i].ts, tb: rows[j].ts, addr: rows[i].addr || rows[j].addr });
   }
-  const colocPairs = Array.from(groupBy(coloc, x => [x.a, x.b].sort().join('~') + '@' + x.cell).values()).map(g => ({ a: g[0].a, b: g[0].b, cell: g[0].cell, addr: g[0].addr, n: g.length, first: Math.min(...g.map(x => x.ta)), last: Math.max(...g.map(x => x.ta)) })).sort((a, b) => b.n - a.n);
+  const colocPairs = Array.from(groupBy(coloc, x => [x.a, x.b].sort().join('~') + '@' + x.cell).values()).map(g => ({ a: g[0].a, b: g[0].b, cell: g[0].cell, addr: g[0].addr, n: g.length, first: minOf(g.map(x => x.ta)), last: maxOf(g.map(x => x.ta)) })).sort((a, b) => b.n - a.n);
   // numbers pending CDR (known but no CDR uploaded)
   const pendingCdr = Array.from(IX.numInfo.values()).filter(x => !byTarget.has(x.num) && isMobile(x.num));
   d.tel = { byTs, byTarget, targets, direct, common, sharedImei, colocPairs, compNums, known, pendingCdr };

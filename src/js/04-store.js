@@ -59,6 +59,7 @@ async function createCase(meta) {
 }
 async function deleteCase(id) {
   for (const k of await Vault.keys(`case:${id}:`)) await Vault.del(k);
+  for (const k of await Vault.keys(`chat:${id}:`)) await Vault.del(k); // chats kept in the case
   S.index = S.index.filter(x => x.id !== id); await Vault.put('index', S.index);
   if (S.cur && S.cur.meta.id === id) S.cur = null;
 }

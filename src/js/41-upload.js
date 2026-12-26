@@ -17,7 +17,7 @@ async function quickImport(key, files, kind, opts, redraw) {
 }
 function upAfterImport(kind) {
   refreshStmtStats(); rebuildIndexes(); S.derived = null;
-  if (kind === 'statement' || kind === 'ncrp') { markSeedsFromNcrp(); autoSeedComplainant(); S.derived = null; }
+  if (kind === 'statement' || kind === 'upi' || kind === 'ncrp') { markSeedsFromNcrp(); autoSeedComplainant(); S.derived = null; }
   markDirty(...PARTS.filter(p => p !== 'audit')); renderNav();
 }
 function qStatus(key) {

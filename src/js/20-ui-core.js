@@ -1,17 +1,31 @@
 /* =============================== UI CORE =============================== */
-const SERIES = ['#2f9bff', '#ff6e40', '#00d98b', '#ffb300', '#ff2e88', '#008300', '#b388ff', '#ff4d5e']; // validated on dark surface #0f1b31
-/* Three working groups (drop-down) + system links at the bottom. '-' = divider inside a group. */
-const NAV = [
-  ['UPLOAD', 'upload', '#00ff9d', [['start', 'upload', 'NCRP Trail'], ['caseup', 'folder', 'Case Upload'], '-', ['up_ncrp', 'tree', 'Case · NCRP report'], ['up_bank', 'bank', 'Case · Bank Accounts'], ['up_cdr', 'phone', 'Case · CDR'], ['up_ip', 'globe', 'Case · Bank Login IP & IP Lookup'], ['import', 'folder', 'Other data (KYC · IPDR · SMS)'], ['quality', 'shield', 'Data Quality']]],
-  ['ANALYSIS', 'bolt', '#ffb300', [['dashboard', 'grid', 'Dashboard'], ['verify', 'check', 'Money Trail Verification'], ['ncrp', 'tree', 'NCRP Graph'], ['cdrsum', 'phone', 'CDR Analysis'], ['cdrday', 'pin', 'CDR & Location Analysis'], ['dormant', 'clock', 'Dormant & Freeze Checks'], ['entities', 'users', 'Entities · UPI · POS'], ['leads', 'flag', 'Leads'], ['intel', 'bolt', 'Key Findings'], '-',
-    ['geo', 'pin', 'IFSC & ATM Map'], ['network', 'nodes', 'Network Graph'], ['trail', 'flow', 'Statement Trail'], ['accounts', 'bank', 'Accounts'], ['txns', 'list', 'Transactions'], ['telecom', 'phone', 'Telecom (advanced)'], ['ip', 'globe', 'IP Intelligence'], ['correlation', 'clock', 'Correlation'], ['patterns', 'chart', 'Patterns / NDPS']]],
-  ['REPORTS', 'doc', '#00e5ff', [['letters', 'letter', '94 BNSS Letters'], ['reports', 'doc', 'Reports & Export'], ['requisitions', 'mail', 'Requisitions'], ['tasks', 'check', 'Tasks']]]
+const SERIES = ['#338ced', '#e76624', '#00a888', '#d28e05', '#e24d8b', '#0aac23', '#9887ef', '#eb6263']; // v2.0.1: calmer dark-surface steps, checked for colour-blind separation (blue, orange, aqua first)
+/* Six main tabs across the top, each with a drop-down of pages. '-Title' = section heading inside a drop-down.
+   Item: [view, icon, label, one-line description, flag]  flag 'admin' = admins only.                                  */
+const MENU = [
+  ['CASE', 'Case', 'folder', '#00ff9d', [
+    '-Start', ['cases', 'folder', 'All cases', 'Open, create or close a case'], ['start', 'upload', 'NCRP Trail (quick)', 'Only the NCRP file — graph and notices in a minute'], ['caseup', 'grid', 'Case upload centre', 'Every upload of the case on one page'],
+    '-Upload step by step', ['up_ncrp', 'tree', 'NCRP report', 'Layer-wise money trail from I4C / NCRP'], ['up_bank', 'bank', 'Bank statements', 'Excel, CSV, PDF and scanned statements'], ['up_upi', 'bolt', 'UPI app statements', 'Google Pay, PhonePe and Paytm statements (PDF)'], ['up_cdr', 'phone', 'CDR', 'Call detail records — Jio, Airtel, Vi, BSNL'], ['up_ip', 'globe', 'Login IP & IP lookup', 'Bank login IP logs and IP owner lookup'], ['import', 'folder', 'Other data', 'KYC, IPDR, SMS / OTP records'], ['quality', 'shield', 'Data quality', 'Rows that could not be read, and why']]],
+  ['MONEY', 'Money Trail', 'flow', '#ffb300', [
+    '-Overview', ['dashboard', 'grid', 'Dashboard', 'Case summary, layers and money flow'], ['ncrp', 'tree', 'NCRP money trail', 'Tables first; the graph when you need it'], ['verify', 'check', 'Trail verification', 'NCRP trail checked against the statements'],
+    '-Statements', ['trail', 'flow', 'Statement trail', 'Money traced through the bank statements'], ['network', 'nodes', 'Network graph', 'Accounts and transfers as a graph'], ['accounts', 'bank', 'Accounts', 'Every account in the case'], ['txns', 'list', 'Transactions', 'All transactions with filters'],
+    '-Checks', ['entities', 'users', 'Entities · UPI · POS', 'UPI IDs, merchants and linked persons'], ['dormant', 'clock', 'Dormant & freeze checks', 'Balance left, dormant and mule patterns'], ['geo', 'pin', 'IFSC & ATM map', 'Branches and ATM withdrawals on the map']]],
+  ['PHONE', 'Phone & Location', 'phone', '#00e5ff', [
+    '-CDR', ['cdrsum', 'phone', 'CDR Analyzer', 'Summary, contacts, location, gaps, roaming, chains, report'], ['cdrday', 'pin', 'CDR with money trail', 'Where each person was when the money moved'], ['telecom', 'nodes', 'Link analysis (many CDRs)', 'Direct calls, common contacts, same tower, IMEI'],
+    '-Internet & places', ['ip', 'globe', 'IP intelligence', 'Login IP → IPDR → subscriber'], ['correlation', 'clock', 'Correlation timeline', 'Calls, logins and payments on one time line'], ['celldb', 'pin', 'Cell ID database', 'Cell sites and subscriber (SDR) details']]],
+  ['INTEL', 'Intelligence', 'bolt', '#b388ff', [
+    '-Findings', ['intel', 'bolt', 'Key findings', 'What the data shows, in plain words'], ['leads', 'flag', 'Leads', 'Observations to follow up'], ['patterns', 'chart', 'Patterns', 'Mule, layering and cash-out patterns'], ['tasks', 'check', 'Tasks', 'Investigation to-do list']]],
+  ['LETTERS', 'Letters & Reports', 'letter', '#ff4d8d', [
+    '-Notices', ['letters', 'letter', 'Notices (Sec. 94 / 106 BNSS)', 'Bank, ATM, cheque, POS, UPI, telecom, ISP and other notices'], ['requisitions', 'mail', 'Requisitions', 'Pending statements, KYC, CDR and IPDR'],
+    '-Reports', ['reports', 'doc', 'Reports & export', 'Case report, account report, Excel workbook']]],
+  ['TOOLS', 'Tools', 'gear', '#ff8a65', [
+    '-Tools', ['chat', 'msg', 'Chat viewer', 'Exported WhatsApp chats with media and analysis'], ['pdf', 'doc', 'PDF tools', 'Compress, merge, extract, edit and redact'], ['hash', 'shield', 'Hash certificate', 'Sec. 63(4)(c) BSA certificate with hash values'], ['nodal', 'phone', 'Nodal officers', 'Bank, telecom and platform nodal contacts'],
+    '-System', ['backup', 'cloud', 'Drive backup', 'Encrypted backup to Google Drive'], ['users', 'ushield', 'Users & access', 'Approve officers and see the access log', 'admin'], ['settings', 'gear', 'Settings', 'Auto-lock, letterhead, preferences']]]
 ];
-const NAV_TOP = [['hash', 'shield', 'HASH GENERATOR', '#b48cff'], ['nodal', 'phone', 'NODAL OFFICERS', '#34d399'], ['pdf', 'doc', 'PDF TOOLS', '#ff8a65']]; // top-level headings that open directly
-const NAV_SYS = [['cases', 'folder', 'Cases', '#2979ff'], ['celldb', 'pin', 'Cell ID Database', '#00e5ff'], ['backup', 'cloud', 'Drive Backup', '#2979ff'], ['users', 'ushield', 'Users & Access', '#ff2e88', 'admin'], ['settings', 'gear', 'Settings', '#8fb3c9']];
-const NAV_BY = Object.fromEntries(NAV.flatMap(([g, ic, col, items]) => items.filter(x => x !== '-').map(x => [x[0], [x[0], x[1], x[2], col, g]])).concat(NAV_SYS.map(x => [x[0], x])).concat(NAV_TOP.map(x => [x[0], x])));
-NAV_BY.upload = NAV_BY.up_ncrp;
-const NAVOPEN = {};
+const NAV_BY = {}; MENU.forEach(([g, gl, gic, col, items]) => items.forEach(x => { if (Array.isArray(x)) NAV_BY[x[0]] = [x[0], x[1], x[2], col, g]; }));
+NAV_BY.upload = NAV_BY.caseup;
+const NAV_FREE = ['start', 'caseup', 'cases', 'settings', 'backup', 'users', 'nodal', 'hash', 'pdf', 'celldb', 'chat'];
+const NAV_QUICK = ['cases', 'start', 'caseup', 'ncrp', 'letters', 'chat', 'pdf', 'hash', 'nodal', 'backup', 'users', 'settings']; // an NCRP-trail-only session shows just these
 const VIEWS = {}; let CHARTS = [];
 function killCharts() { CHARTS.forEach(c => { try { c.destroy(); } catch {} }); CHARTS = []; if (typeof GraphKit !== 'undefined' && GraphKit.killAll) GraphKit.killAll(); }
 function mkChart(canvas, cfg) {
@@ -30,8 +44,8 @@ function renderShell() {
   ${c && c.meta.demo ? '<div class="demo-banner">DEMO DATA — NOT REAL INVESTIGATION DATA</div>' : ''}
   <div class="layout">
     <header class="top">
-      <button class="btn-g btn-sm" id="menuBtn" style="display:none">☰</button><button class="btn-g btn-sm" id="navToggle" title="Collapse the menu for more room">⇔</button>
-      <span class="brand-mark"><svg viewBox="0 0 64 64" class="logoSvg"></svg></span>
+      <button class="btn-g btn-sm" id="menuBtn" title="Menu">☰</button>
+      <span class="brand-mark" id="brandHome" title="All cases" style="cursor:pointer"><svg viewBox="0 0 64 64" class="logoSvg"></svg></span>
       <div class="tb-title"><span class="tb-name">SIXTH SENSE</span><small>See Beyond the Data · Detect. Analyse. Act.</small></div>
       <div class="case-pill"><span>${c ? (isQuick(c) ? 'NCRP trail only' : esc(c.meta.conf) + ' · ' + esc(c.meta.type)) : 'No case open'}</span><b>${c ? esc(caseTitle(c.meta)) + (c.meta.ps ? ' — ' + esc(c.meta.ps) : '') : 'Select or create a case'}</b></div>
       <div class="search"><input id="gsearch" placeholder="Search account, mobile, UPI, UTR, IP, IMEI, name…" ${c ? '' : 'disabled'}></div>
@@ -43,45 +57,39 @@ function renderShell() {
       <button class="btn-sm btn-d" id="outBtn" title="Sign out">${icon('power').replace('<svg', '<svg width="15" height="15"')} SIGN OUT</button>
       <div class="avatar" title="${esc(S.user.email)}">${S.user.picture ? `<img src="${esc(S.user.picture)}" referrerpolicy="no-referrer" alt="">` : esc((S.user.name || S.user.email)[0].toUpperCase())}</div>
     </header>
-    <aside class="side" id="side">
-      <nav class="nav" id="nav"></nav>
-      <div class="foot">© ARUN R<small>v${CONFIG.VERSION} · AES-256 vault${Vault.sessionOnly ? ' · session-only' : ''}</small></div>
-    </aside>
-    <main class="main"><div class="content" id="content"></div></main>
+    <nav class="mtabs" id="nav"></nav>
+    <main class="main"><div class="content" id="content"></div><div class="mfoot">© ARUN R · SIXTH SENSE v${CONFIG.VERSION} · AES-256 vault${Vault.sessionOnly ? ' · session-only' : ''}</div></main>
   </div>`;
   paintLogos(app); renderNav(); applyNavMode();
-  $('#navToggle').onclick = () => { const lay = $('.layout'); S.navPref = lay && lay.classList.contains('slim') ? 'full' : 'slim'; applyNavMode(); };
+  $('#brandHome').onclick = () => go(S.cur ? (isQuick(S.cur) ? 'ncrp' : 'dashboard') : 'cases');
   $('#lockBtn').onclick = () => lockApp('Locked by user');
   $('#outBtn').onclick = () => signOut('Signed out');
-  $('#menuBtn').onclick = () => $('#side').classList.toggle('open');
+  $('#menuBtn').onclick = e => { e.stopPropagation(); const n = $('#nav'), h = $('.top'); if (h) n.style.top = Math.round(h.getBoundingClientRect().bottom) + 'px'; n.classList.toggle('open'); };
   const gs = $('#gsearch'); if (gs) gs.addEventListener('keydown', e => { if (e.key === 'Enter' && gs.value.trim()) globalSearch(gs.value.trim()); });
 }
 function renderNav() {
-  const c = S.cur; const FREE = ['start', 'caseup', 'cases', 'settings', 'backup', 'users', 'nodal', 'hash', 'pdf', 'celldb'];
-  const quick = isQuick(c); const QUICK_OK = ['start', 'caseup', 'ncrp', 'letters', 'pdf']; // an NCRP-trail-only session shows just these
-  const groups = NAV.map(([g, ic, col, items]) => [g, ic, col, quick ? items.filter(x => x !== '-' && QUICK_OK.includes(x[0])) : items]).filter(x => x[3].length);
-  const cnt = { up_ncrp: c && c.work.ncrp.length ? nfmt(c.work.ncrp.length) : '', up_bank: c ? c.accts.filter(a => (IX.txByAcct.get(a.id) || []).length).length + '/' + c.accts.length : '', up_cdr: c && c.telecom.cdr.length ? uniq(c.telecom.cdr.map(r => r.target)).length : '', up_ip: c && c.ip.logs.length ? nfmt(c.ip.logs.length) : '', accounts: c ? c.accts.length : '', txns: c ? nfmt(c.txns.length) : '', users: isAdmin() && ADM.pending ? ADM.pending + ' new' : '', leads: '' };
-  const cur = NAV_BY[S.view === 'upload' ? 'caseup' : S.view]; if (cur && cur[4] && NAVOPEN[cur[4]] === undefined) NAVOPEN[cur[4]] = true;
-  if (!Object.keys(NAVOPEN).length) NAVOPEN.UPLOAD = true;
-  const link = (k, ic, t, col) => `<a data-v="${k}" class="${S.view === k || (k === 'caseup' && S.view === 'upload') ? 'on' : ''}${!c && !FREE.includes(k) ? ' needcase' : ''}" title="${!c && !FREE.includes(k) ? 'Open a case first' : esc(t)}" style="--pc:${col}">${icon(ic)}<span>${t}</span>${cnt[k] ? `<span class="cnt">${cnt[k]}</span>` : ''}</a>`;
-  $('#nav').innerHTML = groups.map(([g, ic, col, items]) => `<div class="ngrp ${NAVOPEN[g] ? 'open' : ''}" style="--pc:${col}"><button class="nhead" data-g="${g}" title="${g}">${icon(ic)}<span>${g}</span><i class="chev">▾</i></button>
-      <div class="nitems">${items.map(x => x === '-' ? `<div class="ndiv">${g === 'UPLOAD' ? 'Case upload steps' : 'More tools'}</div>` : link(x[0], x[1], x[2], col)).join('')}</div></div>`).join('') +
-    NAV_TOP.map(([k, ic, t, col]) => `<div class="ngrp" style="--pc:${col}"><button class="nhead ntop ${S.view === k ? 'on' : ''}" data-top="${k}">${icon(ic)}<span>${t}</span></button></div>`).join('') +
-    `<div class="nsys">${NAV_SYS.filter(x => x[4] !== 'admin' || isAdmin()).map(([k, ic, t, col]) => link(k, ic, t, col)).join('')}</div>`;
-  $$('#nav [data-top]').forEach(b => b.onclick = () => { $('#side').classList.remove('open'); go(b.dataset.top); });
-  $$('#nav .nhead:not([data-top])').forEach(b => b.onclick = () => { NAVOPEN[b.dataset.g] = !NAVOPEN[b.dataset.g]; renderNav(); });
-  $$('#nav a').forEach(a => a.onclick = () => { $('#side').classList.remove('open'); go(a.dataset.v); });
+  const c = S.cur; const quick = isQuick(c); const nav = $('#nav'); if (!nav) return;
+  const cnt = { up_ncrp: c && c.work.ncrp.length ? nfmt(c.work.ncrp.length) : '', up_bank: c ? c.accts.filter(a => (IX.txByAcct.get(a.id) || []).length).length + '/' + c.accts.length : '', up_cdr: c && c.telecom.cdr.length ? uniq(c.telecom.cdr.map(r => r.target)).length : '', up_ip: c && c.ip.logs.length ? nfmt(c.ip.logs.length) : '', accounts: c ? c.accts.length : '', txns: c ? nfmt(c.txns.length) : '', users: isAdmin() && ADM.pending ? ADM.pending + ' new' : '', chat: typeof CHAT !== 'undefined' && CHAT.chats.length ? CHAT.chats.length : '' };
+  const curG = (NAV_BY[S.view] || [])[4];
+  const item = (x, col) => { const [k, ic, t, d, fl] = x; if (fl === 'admin' && !isAdmin()) return ''; if (quick && !NAV_QUICK.includes(k)) return ''; const need = !c && !NAV_FREE.includes(k);
+    return `<a data-v="${k}" class="mi${S.view === k || (k === 'caseup' && S.view === 'upload') ? ' on' : ''}${need ? ' needcase' : ''}" style="--pc:${col}" title="${need ? 'Open a case first' : esc(d || t)}">${icon(ic)}<span class="mi-t"><b>${esc(t)}</b><small>${esc(d || '')}</small></span>${cnt[k] ? `<span class="cnt">${cnt[k]}</span>` : ''}</a>`; };
+  nav.innerHTML = `<div class="mt-row">${MENU.map(([g, gl, gic, col, items]) => {
+    const secs = []; let curS = null; items.forEach(x => { if (typeof x === 'string') { curS = { t: x.slice(1), l: [] }; secs.push(curS); } else { const h = item(x, col); if (h) { if (!curS) { curS = { t: '', l: [] }; secs.push(curS); } curS.l.push(h); } } });
+    const vis = secs.filter(s2 => s2.l.length); if (!vis.length) return '';
+    return `<div class="mt${curG === g ? ' cur' : ''}" data-g="${g}" style="--pc:${col}"><button class="mt-h" data-g="${g}">${icon(gic)}<span>${esc(gl)}</span><i class="chev">▾</i></button>
+      <div class="mt-dd${vis.length > 1 && vis.reduce((a, s2) => a + s2.l.length, 0) > 6 ? ' wide' : ''}">${vis.map(s2 => `<div class="mt-sec">${s2.t ? `<div class="mt-st">${esc(s2.t)}</div>` : ''}${s2.l.join('')}</div>`).join('')}</div></div>`; }).join('')}
+    <span class="grow"></span><span class="mt-cur" title="Current page">${(() => { const nv = NAV_BY[S.view]; return nv ? `<i style="background:${nv[3]}"></i>${esc(nv[2])}` : ''; })()}</span></div>`;
+  const closeAll = () => { $$('#nav .mt.open').forEach(x => x.classList.remove('open')); };
+  $$('#nav .mt-h').forEach(b => { b.onclick = e => { e.stopPropagation(); const m = b.parentElement; const was = m.classList.contains('open'); if (was && Date.now() - (m._ht || 0) < 700) return; /* just opened by hovering: a click keeps it open */ closeAll(); if (!was) m.classList.add('open'); };
+    b.parentElement.onmouseenter = () => { if (window.matchMedia('(hover:hover) and (min-width:900px)').matches && $('#nav .mt.open') && !b.parentElement.classList.contains('open')) { closeAll(); b.parentElement.classList.add('open'); b.parentElement._ht = Date.now(); } }; });
+  $$('#nav a.mi').forEach(a => a.onclick = e => { e.preventDefault(); closeAll(); nav.classList.remove('open'); go(a.dataset.v); });
+  if (!renderNav.bound) { renderNav.bound = true; document.addEventListener('click', e => { if (!e.target.closest('#nav')) { $$('#nav .mt.open').forEach(x => x.classList.remove('open')); const n = $('#nav'); if (n) n.classList.remove('open'); } }); document.addEventListener('keydown', e => { if (e.key === 'Escape') $$('#nav .mt.open').forEach(x => x.classList.remove('open')); }); }
 }
-/* The side menu shrinks to icons on the letter and graph pages (more room for the letter / graph); the ⇔ button overrides. */
-function applyNavMode() {
-  const lay = $('.layout'); if (!lay) return;
-  const slim = S.navPref ? S.navPref === 'slim' : ['letters', 'ncrp'].includes(S.view);
-  lay.classList.toggle('slim', slim);
-  const b = $('#navToggle'); if (b) b.title = slim ? 'Show the full menu' : 'Collapse the menu for more room';
-}
+/* v2: no side menu any more — the page always uses the full width. Kept for older callers. */
+function applyNavMode() { }
 function go(view, arg) {
   if (!Libs.done) { const el = $('#content'); if (el) el.innerHTML = `<div class="empty" style="margin-top:60px"><div class="spin"></div>Loading analysis modules…</div>`; Libs.load().then(() => go(view, arg)); return; }
-  const FREE = ['start', 'caseup', 'cases', 'settings', 'backup', 'users', 'nodal', 'hash', 'pdf', 'celldb'];
+  const FREE = NAV_FREE;
   if (view === 'upload' || view === 'caseup') view = S.cur && !isQuick(S.cur) ? 'upload' : (view === 'caseup' ? 'caseup' : 'start'); // an open full case shows the complete upload centre
   if (view === 'dashboard' && isQuick(S.cur)) view = S.cur.work.ncrp.length ? 'ncrp' : 'start';
   if (!S.cur && !FREE.includes(view)) { toast(S.index.length ? 'Open a case first: click a case tile below.' : 'No case yet: click “＋ New case” or “▶ Load demo case” first.', 'warn', 4500); view = 'cases'; setTimeout(() => $$('#cNew,#cDemo,.tile').forEach(b => { b.classList.add('flash'); setTimeout(() => b.classList.remove('flash'), 2400); }), 50); }
@@ -94,7 +102,7 @@ function go(view, arg) {
 }
 function pageHead(title, sub, actions = '') {
   const nv = NAV_BY[S.view] || ['', 'grid', '', '#00e5ff'];
-  if (nv[4] === 'ANALYSIS' && S.cur) actions += `<button class="btn-sm" data-ptask="${esc(title)}" title="Add an investigation task from this page">＋ Task</button>`;
+  if (['MONEY', 'PHONE', 'INTEL'].includes(nv[4]) && S.cur) actions += `<button class="btn-sm" data-ptask="${esc(title)}" title="Add an investigation task from this page">＋ Task</button>`;
   return `<div class="crumb">${esc(S.cur ? caseTitle(S.cur.meta) : CONFIG.APP_NAME)} › ${esc(title)}</div><div class="pagehead"><div class="ph"><div class="hexi" style="--pc:${nv[3]}">${icon(nv[1])}</div><div><h2>${esc(title)}</h2>${sub ? `<p>${sub}</p>` : ''}</div></div><div class="row no-print">${actions}</div></div>`;
 }
 function kpi(label, value, sub = '', color = 'rgba(0,229,255,.3)') {
@@ -178,7 +186,7 @@ setInterval(async () => { // optional auto-backup (explicitly enabled only)
 async function lockApp(reason) {
   try { await saveNow(); } catch {}
   try { await Vault.forget(); } catch {}
-  Vault.lock(); GEO.reset(); NODAL.reset(); S.cur = null; S.derived = null; S.index = []; NCRP_MEMO.clear(); ACCT_KEY_MEMO.clear(); killCharts(); $('#modalRoot').innerHTML = '';
+  Vault.lock(); GEO.reset(); NODAL.reset(); S.cur = null; S.derived = null; S.index = []; NCRP_MEMO.clear(); ACCT_KEY_MEMO.clear(); chatWipe(); killCharts(); $('#modalRoot').innerHTML = '';
   $('#app').innerHTML = ''; $('#app').hidden = true; showVaultScreen(reason, true);
 }
 window.addEventListener('beforeunload', e => { if (S.dirty.size) { saveNow(); e.preventDefault(); e.returnValue = ''; } });

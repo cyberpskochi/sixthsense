@@ -53,7 +53,7 @@ function buildSample(q) {
     if (hr >= 0) { for (let i = Math.max(0, hr - 12); i < hr + hn; i++) add(i); for (let i = hr + hn; i < hr + hn + 20; i++) add(i); for (let i = rows.length - 5; i < rows.length; i++) add(i); }
     else for (let i = 0; i < 40; i++) add(i);
     const rej = ((q.result || []).flatMap(x => (x.res && x.res.rejects) || x.rejects || [])).slice(0, 10);
-    const ids = Array.from(pick).sort((a, b) => a - b); const ncol = Math.min(40, Math.max(0, ...ids.map(i => (rows[i] || []).length)));
+    const ids = Array.from(pick).sort((a, b) => a - b); const ncol = Math.min(40, maxOf(0, ids.map(i => (rows[i] || []).length)));
     const out = ids.map(i => ({ r: i + 1, part: hr >= 0 && i < hr ? 'above header' : hr >= 0 && i < hr + hn ? 'HEADER' : 'data', c: Array.from({ length: ncol }, (_, j) => M.cell((rows[i] || [])[j], hr >= 0 && i >= hr && i < hr + hn ? 'head' : '')) }));
     const map = {}; if (G.hdr && G.hdr.map) for (const [f, ci] of Object.entries(G.hdr.map)) map[f] = colName(ci) + (hr >= 0 ? ' · ' + cellText((rows[hr] || [])[ci]).slice(0, 60) : '');
     return { sheet: M.cell(G.g.sheet || '', 'head'), totalRows: rows.length, headerRow: hr >= 0 ? hr + 1 : null, headerRows: hn, detectedBank: G.bank ? bankByCode(G.bank).name : '', template: (G.hdr && G.hdr.template) || '', mapping: map, rows: out,

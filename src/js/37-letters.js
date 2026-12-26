@@ -3,7 +3,10 @@
    automatically from the NCRP trail and the bank statements. Output: on-screen preview, PDF and
    Word (.docx) with the station letterhead and a coloured footer band.                         */
 const LET = { zoom: 0, done: {}, type: 'bank_basic', src: 'all', bank: '', layer: 0, acct: '', s106: false, sel: '', focus: '', excl: new Set() };
-const LET_CODE = { bank_basic: 'B94', freeze: 'F106', atm_cctv: 'ATM', cheque: 'CHQ', pos: 'POS', pg_wallet: 'UPI', tsp_cdr: 'CDR', isp_ipdr: 'IPDR' };
+const LET_CODE = { bank_basic: 'B94', freeze: 'F106', atm_cctv: 'ATM', cheque: 'CHQ', pos: 'POS', pg_wallet: 'UPI', tsp_cdr: 'CDR', isp_ipdr: 'IPDR', custom: 'OTH' };
+/* Notice types shown in the letters page, grouped */
+const LET_GROUPS = [['Bank', ['bank_basic', 'freeze']], ['Cash withdrawal', ['atm_cctv', 'cheque']], ['Card · UPI · wallet', ['pos', 'pg_wallet']], ['Telecom · ISP', ['tsp_cdr', 'isp_ipdr']], ['Other', ['custom']]];
+const LET_SHORT = { bank_basic: 'Bank — KYC, statement, IP', freeze: 'Bank — freeze / hold', atm_cctv: 'ATM withdrawal — CCTV', cheque: 'Cheque withdrawal — CCTV', pos: 'Card / POS merchant', pg_wallet: 'UPI app / wallet / PG', tsp_cdr: 'Telecom — CDR & CAF', isp_ipdr: 'ISP — IPDR of login IPs', custom: 'Other recipient (write your own)' };
 /* Wording follows the station's sample notice. Markup: blank line = new paragraph, **bold**, *italic*,
    lines starting with "1." or "-" = numbered list, [[TABLE]] = where the account / transaction table goes. */
 const LET_COMMON = `{{agency}} is a Law Enforcement Agency of the Home Department of the Government of Kerala, India.
@@ -117,6 +120,18 @@ During the investigation it was found that the following mobile numbers are link
 1. Call Detail Records (CDR) with cell ID, IMEI and IMSI for the period {{fromDate}} to {{toDate}}.
 2. Customer Application Form (CAF), KYC documents and Point-of-Sale details.
 3. IMEI-wise usage and the other numbers used in the same handsets.` },
+  custom: { t: 'Other recipient — e-commerce, social media, crypto exchange, any other (Sec. 94)', to: '{{to}}',
+    body: `{{common}}
+
+{{intro}}
+
+[[TABLE]]
+
+**Hence, please provide the information and do the needful under Section 94 BNSS, 2023:**
+
+{{items}}
+
+{{s106}}` },
   isp_ipdr: { t: 'Telecom / ISP — IPDR for login IP addresses (Sec. 94)', to: 'The Nodal Officer\n{{bank}}',
     body: `{{common}}
 
@@ -149,7 +164,7 @@ function letterGroups(type) {
     const seen = new Map();
     const add = (acctNo, o) => { const k = acctKey(acctNo); if (!k) return; let r = seen.get(k); if (!r) { r = { key: 'A:' + k, acctNo, ifsc: '', holder: '', bank: '', layer: null, amount: 0, hold: 0, utrs: new Set(), from: null }; seen.set(k, r); } if (o.ifsc && !r.ifsc) r.ifsc = o.ifsc; if (o.holder && !r.holder) r.holder = o.holder; if (o.bank && !r.bank) r.bank = o.bank; if (o.layer != null && (r.layer == null || o.layer < r.layer)) r.layer = o.layer; r.amount += o.amount || 0; r.hold += o.hold || 0; (o.utrs || []).forEach(u => u && r.utrs.add(u)); if (o.ts && (!r.from || o.ts < r.from)) r.from = o.ts; };
     if (LET.src !== 'ncrp') for (const [id, res] of d.acctRes) { const a = IX.acctById.get(id); if (a) add(a.acctNo, { ifsc: a.ifsc, holder: a.holder, bank: a.bank || (GEO.info(a.ifsc) || {}).bank, layer: res.layer, amount: res.tin, ts: res.firstIn }); }
-    if (c.work.ncrp.length) { const m = ncrpModel(Object.assign({}, NCRPF, { cash: 0, ack: '' })); for (const n of m.N.values()) if (!n.exit && n.id !== 'VICTIM' && n.layer !== 0) add(n.id, { ifsc: n.ifsc, holder: n.holder, bank: n.bank, layer: n.layer, amount: n.in, hold: n.hold, utrs: n.rows.map(r => r.utr), ts: Math.min(...n.rows.map(r => r.ts || Infinity)) }); }
+    if (c.work.ncrp.length) { const m = ncrpModel(Object.assign({}, NCRPF, { cash: 0, ack: '' })); for (const n of m.N.values()) if (!n.exit && n.id !== 'VICTIM' && n.layer !== 0) add(n.id, { ifsc: n.ifsc, holder: n.holder, bank: n.bank, layer: n.layer, amount: n.in, hold: n.hold, utrs: n.rows.map(r => r.utr), ts: minOf(n.rows.map(r => r.ts || Infinity)) }); }
     for (const r of seen.values()) {
       if (LET.layer && r.layer !== LET.layer) continue; if (LET.acct && acctKey(r.acctNo) !== acctKey(LET.acct)) continue;
       if (/[A-Z]/.test(r.acctNo) && !/^\d+$/.test(r.acctNo)) continue; // wallets / PG IDs go to the UPI / wallet notice
@@ -175,8 +190,12 @@ function letterGroups(type) {
       if (fx(row)) put(acc.bank || (GEO.info(acc.ifsc) || {}).bank || 'Card-issuing bank', row); }
   } else if (type === 'pg_wallet') {
     const U = anUpiPos(LET.layer === 1 ? 'Layer 1' : ''); for (const u of U.upi) { const row = { key: 'UPI:' + u.upi, acctNo: u.upi, holder: u.names.join(', '), amount: round2(u.dr), credit: round2(u.cr), accts: u.accts, from: null, utrs: [] }; if (fx(row)) put(pspOf(u.upi), row); }
-    if (c.work.ncrp.length) { const m = ncrpModel(Object.assign({}, NCRPF, { cash: 0, ack: '' })); for (const n of m.N.values()) if (!n.exit && /[A-Z]/.test(n.id) && !/^\d+$/.test(n.id) && n.id !== 'VICTIM' && (!LET.layer || n.layer === LET.layer)) { const row = { key: 'W:' + n.id, acctNo: n.id, holder: n.holder || '', amount: round2(n.in), accts: [], utrs: n.rows.map(r => r.utr).filter(Boolean), from: Math.min(...n.rows.map(r => r.ts || Infinity)) }; if (fx(row)) put(n.bank && n.bank !== 'Wallet / PG' ? n.bank : 'Payment gateway / wallet', row); } }
+    if (c.work.ncrp.length) { const m = ncrpModel(Object.assign({}, NCRPF, { cash: 0, ack: '' })); for (const n of m.N.values()) if (!n.exit && /[A-Z]/.test(n.id) && !/^\d+$/.test(n.id) && n.id !== 'VICTIM' && (!LET.layer || n.layer === LET.layer)) { const row = { key: 'W:' + n.id, acctNo: n.id, holder: n.holder || '', amount: round2(n.in), accts: [], utrs: n.rows.map(r => r.utr).filter(Boolean), from: minOf(n.rows.map(r => r.ts || Infinity)) }; if (fx(row)) put(n.bank && n.bank !== 'Wallet / PG' ? n.bank : 'Payment gateway / wallet', row); } }
+    const APPN = { GPAY: 'Google Pay (Google India Digital Services Pvt Ltd)', PHONEPE: 'PhonePe Pvt Ltd', PAYTM: 'Paytm (One97 Communications Ltd)' };
+    for (const a of c.accts) { const mm = String(a.acctNo).match(/^(GPAY|PHONEPE|PAYTM)/); if (!mm || !inLayer(a)) continue; const tl = IX.txByAcct.get(a.id) || []; const ts = tl.map(t => t.ts);
+      const row = { key: 'UA:' + a.acctNo, acctNo: (a.mobiles[0] ? a.mobiles[0] + ' (' + mm[1] + ' user)' : a.acctNo), holder: a.holder || '', amount: round2(sum(tl, t => t.dr)), credit: round2(sum(tl, t => t.cr)), accts: [a.acctNo], from: ts.length ? minOf(ts) : null, utrs: [] }; if (fx(row)) put(APPN[mm[1]], row); }
   } else if (type === 'tsp_cdr') { for (const x of requisitions().cdr) { const row = Object.assign({ key: 'CDR:' + x.num }, x); if (fx(row)) put('Telecom Service Provider', row); } }
+  else if (type === 'custom') { for (const d of (c.work.letCustom || [])) { const rec = (String(d.to || '').split('\n').map(x => x.trim()).filter(Boolean).pop()) || 'Recipient'; const rows = letCustomRows(d); (rows.length ? rows : [{ key: 'CU:' + d.id + ':0', cells: [], _def: d }]).forEach(r => { r._def = d; if (fx(r)) put(rec + (d.ref ? ' · ' + d.ref : ''), r); }); } }
   else if (type === 'isp_ipdr') { const inf = c.work.ipinfo || {}; for (const x of requisitions().ipdr) { const i = inf[x.ip] || {}; const row = Object.assign({ key: 'IP:' + x.ip + x.ts }, x); if (fx(row)) put(i.isp || i.owner || i.org || 'Telecom / ISP', row); } }
   for (const [k, l] of G) { const f = l.filter(r => !LET.excl.has(r.key)); if (f.length) G.set(k, f); else G.delete(k); }
   return G;
@@ -190,6 +209,7 @@ function letterTableData(type, rows) {
   if (type === 'pos') return T(['Sl', 'Date & time', 'Merchant / place', 'Amount (₹)', 'Account No.', 'Txn ref'], [6, 17, 33, 13, 17, 14], rows.sort((a, b) => a.ts - b.ts).map((r, i) => [i + 1, dts(r.ts, r.hasTime), r.place, amt(r.amount), r.acct, r.ref || '—']));
   if (type === 'tsp_cdr') return T(['Sl', 'Mobile Number', 'Linked to'], [7, 23, 70], rows.map((r, i) => [i + 1, r.num, r.links]));
   if (type === 'isp_ipdr') return T(['Sl', 'IP Address', 'Port', 'Date & time (IST)', 'Date & time (UTC)', 'Account'], [6, 22, 9, 19, 19, 25], rows.map((r, i) => [i + 1, r.ip, r.port || '—', r.ts ? dts(r.ts) : '', r.ts ? new Date(r.ts - 5.5 * 3600000).toISOString().replace('T', ' ').slice(0, 19) : '', (r.accts || []).map(id => (IX.acctById.get(id) || {}).acctNo || id).join(', ')]));
+  if (type === 'custom') { const d = (rows[0] || {})._def || {}; const hd = String(d.head || 'Details').split('|').map(x => x.trim()).filter(Boolean); const n = hd.length; const w = [7].concat(hd.map(() => Math.floor(93 / n))); return T(['Sl'].concat(hd), w, rows.filter(r => r.cells && r.cells.length).map((r, i) => [i + 1].concat(hd.map((_, j) => r.cells[j] || '')))); }
   if (type === 'pg_wallet') return T(['Sl', 'UPI ID / Wallet ID', 'Amount (₹)', 'Linked case accounts'], [6, 38, 16, 40], rows.map((r, i) => [i + 1, r.acctNo, amt(r.amount), (r.accts || []).join(', ') || '—']));
   const hold = type === 'freeze' || LET.s106;
   if (hold) return T(['Sl', 'Account Number', 'IFSC Code', 'Bank Name', 'Layer', 'Amount to hold (₹)'], [6, 26, 17, 26, 9, 16], rows.map((r, i) => [i + 1, r.acctNo, r.ifsc || '—', r.bank || '—', r.layer != null ? 'L' + r.layer : '—', amt(r.hold > 0 ? r.hold : r.amount)]));
@@ -201,13 +221,14 @@ const dmy = ts => { const d = new Date(ts); return String(d.getUTCDate()).padSta
 function parseRich(s) { const out = []; const rx = /\*\*([^*]+)\*\*|\*([^*]+)\*/g; let last = 0, m; s = String(s); while ((m = rx.exec(s))) { if (m.index > last) out.push({ t: s.slice(last, m.index) }); out.push(m[1] != null ? { t: m[1], b: 1 } : { t: m[2], i: 1 }); last = rx.lastIndex; } if (last < s.length) out.push({ t: s.slice(last) }); return out; }
 function letterDoc(type, rec, rows, n) {
   const lh = letterHead(); const m = S.cur.meta; const tp = LET_TYPES[type]; const cu = tplOf(type);
-  const tsList = rows.map(r => r.from || r.ts).filter(x => x && isFinite(x)); const first = tsList.length ? Math.min(...tsList) : null;
+  const tsList = rows.map(r => r.from || r.ts).filter(x => x && isFinite(x)); const first = tsList.length ? minOf(tsList) : null;
   const fraud = (S.cur.work.ncrp.length ? ncrpModel().fraud : 0) || sum(D().seeds || [], s => s.dr || 0);
   const quickNoFir = isQuick(S.cur) && !m.crimeNo;
   const crime = quickNoFir ? '__________' : String(m.crimeNo || m.id).replace(/^\s*(fir|crime|cr)\.?\s*(no\.?)?\s*/i, '');
   const today = Date.now() + 5.5 * 3600000; const reg = /^\d{4}-\d{2}-\d{2}$/.test(m.regDate || '') ? m.regDate.split('-').reverse().join('/') : '__________';
   const v = { bank: rec, crimeNo: crime, firDate: reg, agency: lh.agency, sections: m.sections || '318(4) and 319(2) of the Bharatiya Nyaya Sanhita, 2023 and 66(C), 66(D) of the Information Technology Act, 2000', charges: m.charges || 'Cheating and dishonestly inducing delivery of property and Cheating by personation',
     caseType: m.type || 'cyber fraud', fraudAmount: fraud ? inr(fraud) : 'the amount mentioned in the complaint', fromDate: dmy(first ? first - 30 * 864e5 : today - 30 * 864e5), toDate: dmy(today), date: dmy(today), s94: S94_QUOTE, s106: LET.s106 && type !== 'freeze' ? S106 : '', ps: lh.agency };
+  if (type === 'custom') { const d = (rows[0] || {})._def || {}; v.to = d.to || 'The Nodal Officer'; v.intro = d.intro || 'During the investigation it was found that the following details relating to your platform are connected with the offence.'; v.items = String(d.items || 'Complete details of the above.').split('\n').map(x => x.trim()).filter(Boolean).map((x, i) => /^\d+[.)]\s/.test(x) ? x : (i + 1) + '. ' + x).join('\n'); v.s106 = d.s106 ? S106.replace('account(s)', 'account(s) / wallet(s)') : ''; }
   v.common = fillTpl(LET_COMMON, v);
   if (quickNoFir) { // NCRP-trail only: no FIR yet, so the opening refers to the portal complaint instead
     const ack = String(m.ack || '').trim(); const pet = String(m.petitioner || '').trim();
@@ -222,7 +243,8 @@ function letterDoc(type, rec, rows, n) {
     flush();
   }
   if (!tableAt) blocks.push({ table: 1 });
-  const sec = type === 'freeze' ? 'UNDER SECTION – 106 B.N.S.S. 2023' : 'UNDER SECTION – 94' + (LET.s106 ? ' & 106' : '') + ' B.N.S.S. 2023';
+  const s106on = type === 'custom' ? !!(((rows[0] || {})._def || {}).s106) : LET.s106;
+  const sec = type === 'freeze' ? 'UNDER SECTION – 106 B.N.S.S. 2023' : 'UNDER SECTION – 94' + (s106on && type !== 'freeze' && ['bank_basic', 'pg_wallet', 'custom'].includes(type) ? ' & 106' : '') + ' B.N.S.S. 2023';
   return { lh, ref: `No. ${crime}/CCPS-KOCHI/${LET_CODE[type]}-${String(n).padStart(2, '0')}/${new Date().getFullYear()}`, date: v.date, title: 'NOTICE', sec, to: fillTpl(cu.to || tp.to, v).split('\n').map(s => s.trim()).filter(Boolean), blocks, table: letterTableData(type, rows.slice()) };
 }
 /* ---------------- renderers ---------------- */
@@ -241,7 +263,7 @@ function letterHtml(L) {
 }
 const hexRgb = h => { const m = String(h || '').replace('#', '').match(/^([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i); return m ? [parseInt(m[1], 16), parseInt(m[2], 16), parseInt(m[3], 16)] : [224, 0, 0]; };
 const TBL_BLUE = [53, 24, 214], BAND = [22, 32, 90], GOLD = [201, 162, 39];
-function lettersPdf(docs, name) {
+function lettersPdf(docs, name, opt) {
   docs = JSON.parse(JSON.stringify(docs).replace(/\(₹\)/g, '(Rs.)').replace(/₹\s?/g, 'Rs. ')); // standard PDF fonts have no rupee glyph
   const { jsPDF } = window.jspdf; const pdf = new jsPDF({ unit: 'pt', format: 'a4', compress: true }); const W = pdf.internal.pageSize.getWidth(), H = pdf.internal.pageSize.getHeight(); const M = 56, FS = 11, LH = 15, F = 'helvetica';
   const sty = r => r.b && r.i ? 'bolditalic' : r.b ? 'bold' : r.i ? 'italic' : 'normal';
@@ -280,9 +302,10 @@ function lettersPdf(docs, name) {
   for (let i = 1; i <= n; i++) { pdf.setPage(i); pdf.setFillColor(...BAND); pdf.rect(0, H - 44, W, 44, 'F'); pdf.setFillColor(...hexRgb(lh.color)); pdf.rect(0, H - 47, W, 3, 'F');
     pdf.setTextColor(255, 255, 255); pdf.setFont(F, 'bold'); pdf.setFontSize(11); pdf.text(lh.band, W / 2, H - 24, { align: 'center' }); pdf.setFont(F, 'normal'); pdf.setFontSize(7.5); pdf.setTextColor(200, 208, 235);
     pdf.text([lh.tel ? 'Tel: ' + lh.tel : '', lh.email].filter(Boolean).join('   ·   '), W / 2, H - 11, { align: 'center' }); pdf.setTextColor(150, 150, 150); pdf.setFontSize(7); pdf.text(`Page ${i} of ${n}`, W - 20, H - 54, { align: 'right' }); }
+  if (opt && opt.ret) return new Uint8Array(pdf.output('arraybuffer'));
   pdf.save(name + '.pdf');
 }
-async function lettersDocx(docs, name) {
+async function lettersDocx(docs, name, opt) {
   if (typeof window.docx === 'undefined') { toast('Preparing Word export…', 'ok', 1500); await Libs.one(LIBS.docx); }
   const X = window.docx; if (!X) throw new Error('Word library could not be loaded (check internet).');
   const FONT = 'Calibri';
@@ -322,7 +345,58 @@ async function lettersDocx(docs, name) {
     lh.signL.concat(['Date: ' + L.date]).forEach(s => kids.push(P(T(s, { bold: true }), { indent: { left: 5600 }, alignment: X.AlignmentType.CENTER, spacing: { after: 0 } })));
     sections.push({ properties: { titlePage: true, page: { size: { width: 11906, height: 16838 }, margin: { top: 900, bottom: 1300, left: 1134, right: 1134, header: 300, footer: 300 } } }, headers: { first: new X.Header({ children: headChildren }), default: new X.Header({ children: [P(T(''), { spacing: { after: 0 } })] }) }, footers: { first: footer, default: mkFooter() }, children: kids });
   }
-  const blob = await X.Packer.toBlob(new X.Document({ creator: 'SIXTH SENSE', title: name, sections })); downloadBlob(blob, name + '.docx');
+  const blob = await X.Packer.toBlob(new X.Document({ creator: 'SIXTH SENSE', title: name, sections })); if (opt && opt.ret) return new Uint8Array(await blob.arrayBuffer()); downloadBlob(blob, name + '.docx');
+}
+/* ---------------- v2: other-recipient notices, counts per type, ZIP of every notice ---------------- */
+function letCustomRows(d) { return String(d.rows || '').split('\n').map(x => x.trim()).filter(Boolean).map((ln, i) => ({ key: 'CU:' + d.id + ':' + i, cells: ln.split('|').map(x => x.trim()) })); }
+function letCountKey() { const c = S.cur; return c ? [c.meta.id, c.txns.length, c.work.ncrp.length, c.telecom.cdr.length, c.ip.logs.length, (c.work.letCustom || []).length, LET.layer, LET.src, LET.focus, LET.acct, LET.excl.size].join('|') : ''; }
+function letCountsLater(el) {
+  const key = letCountKey(); if (LET.counts && LET.counts.key === key) return; LET.counts = { key }; let i = 0; const ks = Object.keys(LET_TYPES);
+  const step = () => { if (S.view !== 'letters' || !LET.counts || LET.counts.key !== key) return; const k = ks[i++]; if (!k) return;
+    try { LET.counts[k] = letterGroups(k).size; } catch (e) { console.warn('count', k, e); LET.counts[k] = 0; }
+    const sp = el.querySelector(`[data-lc="${k}"]`); if (sp) sp.textContent = LET.counts[k]; setTimeout(step, 30); };
+  setTimeout(step, 250);
+}
+function letCustomEdit(d) {
+  const isNew = !d; d = d || { id: rid(6), to: 'The Nodal Officer / Grievance Officer\nName of the company / platform', ref: '', intro: 'During the investigation it was found that the following details relating to your platform are connected with the offence.', head: 'Identifier (ID / URL / order no.) | Date & time | Details', rows: '', items: 'Registered name, mobile number, e-mail ID and address of the user.\nLogin IP addresses with port and time stamps (DD/MM/YYYY HH:mm:ss).\nPayment / order details and delivery address.', s106: false };
+  const md = modal({ title: (isNew ? 'New' : 'Edit') + ' notice — other recipient', body: `<div class="grid g2"><label class="f">To (one line each — the last line is the company / platform)<textarea id="cTo" rows="3">${esc(d.to)}</textarea></label><label class="f">Short label (optional, to tell notices apart)<input id="cRef" value="${esc(d.ref || '')}" placeholder="e.g. Instagram account"></label></div>
+    <label class="f">Opening sentence after the FIR paragraph<textarea id="cIntro" rows="2">${esc(d.intro)}</textarea></label>
+    <label class="f">Table columns (separate with | )<input id="cHead" value="${esc(d.head)}"></label>
+    <label class="f">Table rows — one row per line, columns separated with | <textarea id="cRows" rows="5" style="font-family:var(--mono);font-size:13px" placeholder="instagram.com/fake.page | 12/11/2026 14:05 | Profile used to collect money">${esc(d.rows)}</textarea></label>
+    <label class="f">What you need — one item per line (becomes the numbered list)<textarea id="cItems" rows="5">${esc(d.items)}</textarea></label>
+    <label class="row small"><input type="checkbox" id="cS106" ${d.s106 ? 'checked' : ''}> Add Section 106 (freeze / hold of wallet or account)</label>`, foot: `<button data-c>Cancel</button><button class="btn-p" id="cSave">Save notice</button>` });
+  $('[data-c]', md.el).onclick = () => md.close();
+  $('#cSave', md.el).onclick = () => { const v = id => $(id, md.el).value; const nd = Object.assign(d, { to: v('#cTo').trim(), ref: v('#cRef').trim(), intro: v('#cIntro').trim(), head: v('#cHead').trim() || 'Details', rows: v('#cRows'), items: v('#cItems'), s106: $('#cS106', md.el).checked });
+    if (!nd.to) return toast('Enter the recipient', 'warn'); const L = S.cur.work.letCustom = S.cur.work.letCustom || []; if (isNew) L.push(nd); markDirty('work'); md.close(); LET.type = 'custom'; LET.sel = ''; LET.counts = null; audit(isNew ? 'Created other notice' : 'Edited other notice', nd.to.split('\n').pop()); go('letters'); };
+}
+/* small ZIP writer (stored, no compression — PDF / Word files are already compressed) */
+const ZIPCRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+function zipStore(entries) {
+  const crc = d => { let c = 0xFFFFFFFF; for (let i = 0; i < d.length; i++) c = ZIPCRC[(c ^ d[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
+  const now = new Date(); const tm = ((now.getHours() << 11) | (now.getMinutes() << 5) | (now.getSeconds() >> 1)) & 0xFFFF, dt = (((now.getFullYear() - 1980) << 9) | ((now.getMonth() + 1) << 5) | now.getDate()) & 0xFFFF;
+  const parts = [], cen = []; let off = 0;
+  for (const e of entries) { const nm = new TextEncoder().encode(e.name); const d = e.data instanceof Uint8Array ? e.data : new Uint8Array(e.data); const c = crc(d);
+    const h = new DataView(new ArrayBuffer(30)); h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x0800, true); h.setUint16(8, 0, true); h.setUint16(10, tm, true); h.setUint16(12, dt, true); h.setUint32(14, c, true); h.setUint32(18, d.length, true); h.setUint32(22, d.length, true); h.setUint16(26, nm.length, true); h.setUint16(28, 0, true);
+    parts.push(new Uint8Array(h.buffer), nm, d);
+    const z = new DataView(new ArrayBuffer(46)); z.setUint32(0, 0x02014b50, true); z.setUint16(4, 20, true); z.setUint16(6, 20, true); z.setUint16(8, 0x0800, true); z.setUint16(10, 0, true); z.setUint16(12, tm, true); z.setUint16(14, dt, true); z.setUint32(16, c, true); z.setUint32(20, d.length, true); z.setUint32(24, d.length, true); z.setUint16(28, nm.length, true); z.setUint32(42, off, true);
+    cen.push(new Uint8Array(z.buffer), nm); off += 30 + nm.length + d.length; }
+  const cs = cen.reduce((a, x) => a + x.length, 0); const eo = new DataView(new ArrayBuffer(22)); eo.setUint32(0, 0x06054b50, true); eo.setUint16(8, entries.length, true); eo.setUint16(10, entries.length, true); eo.setUint32(12, cs, true); eo.setUint32(16, off, true);
+  return new Blob(parts.concat(cen, [new Uint8Array(eo.buffer)]), { type: 'application/zip' });
+}
+async function lettersZip(fmt) {
+  const ks = Object.keys(LET_TYPES); const files = []; const index = [['Type', 'Recipient', 'Rows', 'File']]; let n = 0;
+  const pr = modal({ title: 'All notices (ZIP)', size: 'sm', body: `<div class="row"><div class="spin"></div><span id="zSt">Collecting notices…</span></div>`, foot: '' });
+  try {
+    for (const k of ks) { const G = letterGroups(k); const recs = Array.from(G.keys()).sort(); let i = 0;
+      for (const r of recs) { i++; n++; const st = $('#zSt', pr.el); if (st) st.textContent = `${LET_SHORT[k]} · ${r}`; await tick();
+        const doc = letterDoc(k, r, G.get(r), i); const nm = `${LET_CODE[k]}_${String(i).padStart(2, '0')}_${fileSafe(r).slice(0, 60)}`;
+        const data = fmt === 'docx' ? await lettersDocx([doc], nm, { ret: true }) : lettersPdf([doc], nm, { ret: true });
+        files.push({ name: `${LET_CODE[k]}_${fileSafe(LET_SHORT[k]).slice(0, 30)}/${nm}.${fmt}`, data }); index.push([LET_SHORT[k], r, G.get(r).length, `${nm}.${fmt}`]); } }
+    pr.close(); if (!files.length) return toast('No notices with the data in this case yet', 'warn');
+    files.push({ name: '00_LIST_OF_NOTICES.csv', data: new TextEncoder().encode('\ufeff' + index.map(r => r.map(x => '"' + String(safeCell(x)).replace(/"/g, '""') + '"').join(',')).join('\r\n')) });
+    downloadBlob(zipStore(files), `${CONFIG.FILE_PREFIX}_${fileSafe(S.cur.meta.id)}_ALL_NOTICES_${fmt.toUpperCase()}.zip`);
+    audit('Generated all notices (ZIP)', n + ' notices, ' + fmt); toast(n + ' notices saved in one ZIP', 'ok', 5000);
+  } catch (e) { pr.close(); console.error(e); toast('ZIP failed: ' + e.message, 'err'); }
 }
 /* ---------------- view ---------------- */
 VIEWS.letters = async el => {
@@ -332,10 +406,11 @@ VIEWS.letters = async el => {
   const done = LET.done[LET.type] = LET.done[LET.type] || new Set();
   if (!LET.sel || !recs.includes(LET.sel)) LET.sel = recs.find(r => !done.has(r)) || recs[0] || '';
   const idx = recs.indexOf(LET.sel); const docs = LET.sel ? [letterDoc(LET.type, LET.sel, G.get(LET.sel), idx + 1)] : [];
-  const maxL = Math.max(0, ...S.cur.accts.map(a => acctLayer(a.id) || 0), ...S.cur.work.ncrp.map(r => (r.layer || 0) + 1));
-  if (!['bank_basic', 'freeze'].includes(LET.type)) { LET.type = 'bank_basic'; LET.sel = ''; } // bank notices only
-  el.innerHTML = `<div class="let-top"><h2>94 BNSS Letters</h2><div class="let-types">${['bank_basic', 'freeze'].map(k => `<button class="${LET.type === k ? 'on' : ''}" data-lt="${k}">${esc(LET_TYPES[k].t)}<span>${k === LET.type ? recs.length : ''}</span></button>`).join('')}</div></div>
-    <div class="let-wrap"><div class="let-main"><div class="let-bar"><span class="small dim">Zoom</span><button class="btn-sm" id="zOut" title="Smaller">−</button><b id="zVal" class="mono">${Math.round((LET.zoom || 1) * 100)}%</b><button class="btn-sm" id="zIn" title="Larger">+</button><button class="btn-sm" id="zPage">Fit page</button><button class="btn-sm" id="zFit">Fit width</button><button class="btn-sm" id="z100">100%</button><span class="small dim" style="margin-left:auto">You can type on the letter before copying.</span></div><div class="let-paper" id="lPaper" style="--lz:${LET.zoom || 1}">${docs.length ? docs.map(letterHtml).join('<div class="pgbrk"></div>') : `<div class="letter-page">${emptyState('No data for this letter type with the current filters.' + (LET.type === 'atm_cctv' ? ' ATM withdrawals come from the NCRP report and ATM narrations in statements.' : LET.type === 'cheque' ? ' Cheque withdrawals come from the NCRP report (action: cheque) and cheque debits in statements.' : ''))}</div>`}</div></div>
+  const maxL = maxOf(0, S.cur.accts.map(a => acctLayer(a.id) || 0), S.cur.work.ncrp.map(r => (r.layer || 0) + 1));
+  if (!LET_TYPES[LET.type]) { LET.type = 'bank_basic'; LET.sel = ''; }
+  const ltCount = k => k === LET.type ? recs.length : (LET.counts && LET.counts.key === letCountKey() && LET.counts[k] != null ? LET.counts[k] : '·');
+  el.innerHTML = `<div class="let-top"><div class="let-th"><h2>Notices</h2><span class="small dim">Sec. 94 / 106 BNSS · on the station letterhead · ${esc(LET_TYPES[LET.type].t)}</span></div><span class="grow"></span><button class="btn-p" id="lZip" title="Every notice of every type, one file per recipient, in one ZIP">⇩ All notices (ZIP)</button></div>
+    <div class="let-wrap let-wrap3"><aside class="let-tv card">${LET_GROUPS.map(([g, ks]) => `<div class="ltv-g"><div class="ltv-h">${esc(g)}</div>${ks.map(k => `<button class="ltv ${LET.type === k ? 'on' : ''}" data-lt="${k}" title="${esc(LET_TYPES[k].t)}"><span>${esc(LET_SHORT[k])}</span><b data-lc="${k}">${ltCount(k)}</b></button>`).join('')}</div>`).join('')}</aside><div class="let-main"><div class="let-bar"><span class="small dim">Zoom</span><button class="btn-sm" id="zOut" title="Smaller">−</button><b id="zVal" class="mono">${Math.round((LET.zoom || 1) * 100)}%</b><button class="btn-sm" id="zIn" title="Larger">+</button><button class="btn-sm" id="zPage">Fit page</button><button class="btn-sm" id="zFit">Fit width</button><button class="btn-sm" id="z100">100%</button><span class="small dim" style="margin-left:auto">You can type on the letter before copying.</span></div><div class="let-paper" id="lPaper" style="--lz:${LET.zoom || 1}">${docs.length ? docs.map(letterHtml).join('<div class="pgbrk"></div>') : `<div class="letter-page">${emptyState('No data for this letter type with the current filters.' + (LET.type === 'atm_cctv' ? ' ATM withdrawals come from the NCRP report and ATM narrations in statements.' : LET.type === 'cheque' ? ' Cheque withdrawals come from the NCRP report (action: cheque) and cheque debits in statements.' : LET.type === 'custom' ? ' Press “＋ New notice” on the right to write a notice to any other recipient (e-commerce site, social media, crypto exchange, courier, hotel…).' : LET.type === 'pos' ? ' Card / POS spends come from POS, card and e-commerce debits in the statements.' : LET.type === 'tsp_cdr' ? ' Mobile numbers come from the KYC and the accounts (numbers without a CDR yet).' : LET.type === 'isp_ipdr' ? ' Login IP addresses come from the bank login IP logs.' : ''))}</div>`}</div></div>
     <div class="let-side card">
       ${isQuick(S.cur) ? `<div class="let-q"><div class="small dim">NCRP trail · no case details needed</div><label class="f">Petitioner name <span class="dim">(optional)</span><input id="lPet" value="${esc(S.cur.meta.petitioner || '')}"></label><label class="f">FIR / Crime No. <span class="dim">(optional)</span><input id="lFir" value="${esc(S.cur.meta.crimeNo || '')}" placeholder="leave blank if not registered"></label></div>` : ''}
       <h3>Letter ${recs.length ? idx + 1 : 0} of ${recs.length} <span class="small dim">· ${done.size} done</span></h3>
@@ -343,8 +418,9 @@ VIEWS.letters = async el => {
       <div class="row" style="flex-wrap:wrap;margin-top:10px"><button class="btn-p" id="lDocx">⇩ Word (.docx)</button><button class="btn-p" id="lPdf">⇩ PDF</button><button class="btn-sm" id="lCopy">⧉ Copy</button></div>
       <div class="small dim" style="margin-top:6px">Downloads only this letter. After saving, press ▶ for the next bank. ${recs.length > 1 ? `<a href="#" id="lAll">All ${recs.length} letters in one file</a>` : ''}</div>
       <div class="let-nodal" id="lNod"></div>
+      ${LET.type === 'custom' ? `<h3 style="margin-top:14px">Other notices</h3><div class="row" style="flex-wrap:wrap"><button class="btn-sm btn-p" id="lcNew">＋ New notice</button>${LET.sel ? '<button class="btn-sm" id="lcEd">✎ Edit this notice</button><button class="btn-sm btn-d" id="lcDel">🗑 Delete</button>' : ''}</div>` : ''}
       <h3 style="margin-top:14px">Filters</h3>
-      ${['tsp_cdr', 'isp_ipdr'].includes(LET.type) ? '' : `<label class="f">Layer<select id="lLay"><option value="0">All layers</option>${Array.from({ length: maxL }, (_, i) => `<option value="${i + 1}" ${LET.layer === i + 1 ? 'selected' : ''}>Layer ${i + 1}</option>`).join('')}</select></label>`}
+      ${['tsp_cdr', 'isp_ipdr', 'custom'].includes(LET.type) ? '' : `<label class="f">Layer<select id="lLay"><option value="0">All layers</option>${Array.from({ length: maxL }, (_, i) => `<option value="${i + 1}" ${LET.layer === i + 1 ? 'selected' : ''}>Layer ${i + 1}</option>`).join('')}</select></label>`}
       ${['bank_basic', 'freeze'].includes(LET.type) ? `<label class="f">Accounts from<select id="lSrc"><option value="all" ${LET.src !== 'ncrp' ? 'selected' : ''}>NCRP trail + bank statements</option><option value="ncrp" ${LET.src === 'ncrp' ? 'selected' : ''}>NCRP trail only</option></select></label>` : ''}
       ${['bank_basic', 'pg_wallet'].includes(LET.type) ? `<label class="row small" style="margin-top:6px"><input type="checkbox" id="l106" ${LET.s106 ? 'checked' : ''}> Add Section 106 (freeze / hold)</label>` : ''}
       <button class="btn-sm" id="lRows" style="margin-top:8px">☑ Choose rows (${LET.excl.size} excluded)</button>
@@ -360,6 +436,12 @@ VIEWS.letters = async el => {
     const g = $('#lNodGo', box); if (g) g.onclick = e => { e.preventDefault(); NDL.q = o ? o.name : LET.sel.replace(/\(.*?\)/g, '').trim(); NDL.cat = ''; go('nodal'); };
   })();
   $$('[data-lt]', el).forEach(b => b.onclick = () => { LET.type = b.dataset.lt; LET.sel = ''; LET.excl = new Set(); LET.zoom = 0; go('letters'); });
+  letCountsLater(el);
+  $('#lZip', el).onclick = () => { const md = modal({ title: 'All notices in one ZIP', size: 'sm', body: `<p>Every notice of every type (bank, freeze, ATM, cheque, POS, UPI / wallet, telecom, ISP and your other notices) — one file per recipient, in folders by type, with a list of notices.</p>`, foot: `<button data-c>Cancel</button><button class="btn-p" id="zW">⇩ Word files</button><button class="btn-p" id="zP">⇩ PDF files</button>` });
+    $('[data-c]', md.el).onclick = () => md.close(); $('#zW', md.el).onclick = () => { md.close(); lettersZip('docx'); }; $('#zP', md.el).onclick = () => { md.close(); lettersZip('pdf'); }; };
+  if ($('#lcNew', el)) $('#lcNew', el).onclick = () => letCustomEdit(null);
+  if ($('#lcEd', el)) $('#lcEd', el).onclick = () => { const r = (G.get(LET.sel) || [])[0]; if (r && r._def) letCustomEdit(r._def); };
+  if ($('#lcDel', el)) $('#lcDel', el).onclick = async () => { const r = (G.get(LET.sel) || [])[0]; if (!r || !r._def) return; if (!await confirmBox('Delete notice', 'Delete this notice to ' + esc(LET.sel) + '?', 'Delete')) return; S.cur.work.letCustom = (S.cur.work.letCustom || []).filter(d => d !== r._def); markDirty('work'); LET.sel = ''; LET.counts = null; go('letters'); };
   $$('.letter-page', el).forEach(p => p.contentEditable = 'true');
   const setZoom = z => { LET.zoom = Math.max(.3, Math.min(1.8, Math.round(z * 20) / 20)); const pp = $('#lPaper', el); if (pp) pp.style.setProperty('--lz', LET.zoom); const zv = $('#zVal', el); if (zv) zv.textContent = Math.round(LET.zoom * 100) + '%'; };
   $('#zIn', el).onclick = () => setZoom(LET.zoom + .1); $('#zOut', el).onclick = () => setZoom(LET.zoom - .1); $('#z100', el).onclick = () => setZoom(1);
@@ -390,7 +472,7 @@ VIEWS.letters = async el => {
   $('#lRows', el).onclick = () => {
     const all = []; const Gall = (() => { const keep = LET.excl; LET.excl = new Set(); const g = letterGroups(LET.type); LET.excl = keep; return g; })();
     for (const [rec, rows] of Gall) if (rec === LET.sel) rows.forEach(r => all.push({ rec, r }));
-    const lab = r => [r.acctNo || r.acct || r.num || r.ip || '', r.atmId || '', r.place || '', r.chequeNo ? 'Chq ' + r.chequeNo : '', r.ts ? fmtDT(r.ts, r.hasTime) : '', r.amount ? inr(r.amount) : '', r.holder || ''].filter(Boolean).join(' · ');
+    const lab = r => [r.acctNo || r.acct || r.num || r.ip || '', r.atmId || '', r.place || '', r.chequeNo ? 'Chq ' + r.chequeNo : '', r.ts ? fmtDT(r.ts, r.hasTime) : '', r.amount ? inr(r.amount) : '', r.holder || '', (r.cells || []).join(' · ')].filter(Boolean).join(' · ');
     const md = modal({ title: 'Choose rows for the letter(s)', body: `<div class="row" style="margin-bottom:8px"><button class="btn-sm" id="rAll">Select all</button><button class="btn-sm" id="rNone">Clear all</button></div><div class="tbl-wrap" style="max-height:60vh"><table class="tbl"><tbody>${all.map((x, i) => `<tr><td><input type="checkbox" data-ri="${i}" ${LET.excl.has(x.r.key) ? '' : 'checked'}></td><td class="small">${esc(x.rec)}</td><td class="small">${esc(lab(x.r))}</td></tr>`).join('')}</tbody></table></div>`, foot: `<button class="btn-p" id="rOk">Apply</button>` });
     $('#rAll', md.el).onclick = () => $$('[data-ri]', md.el).forEach(c => c.checked = true); $('#rNone', md.el).onclick = () => $$('[data-ri]', md.el).forEach(c => c.checked = false);
     $('#rOk', md.el).onclick = () => { $$('[data-ri]', md.el).forEach(cb => { const k = all[+cb.dataset.ri].r.key; if (cb.checked) LET.excl.delete(k); else LET.excl.add(k); }); md.close(); go('letters'); };

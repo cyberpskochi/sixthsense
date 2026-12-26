@@ -148,7 +148,7 @@ VIEWS.geo = async el => {
     if (typeof L === 'undefined') { $('#gMap', body).innerHTML = emptyState('Map library not loaded.'); return; }
     if (GEO_MAP) { try { GEO_MAP.remove(); } catch {} GEO_MAP = null; }
     const map = GEO_MAP = geoBaseMap($('#gMap', body), tilesOn);
-    const mx = Math.max(1, ...pts.map(p => p.amount)); const b = [];
+    const mx = maxOf(1, pts.map(p => p.amount)); const b = [];
     for (const p of pts) {
       const r = 6 + 16 * Math.sqrt(p.amount / mx); const ll = [p.info.lat, p.info.lon]; b.push(ll);
       L.circleMarker(ll, { radius: r, color: '#ff6e40', weight: 2, fillColor: '#ff6e40', fillOpacity: .45 }).addTo(map)
