@@ -12,21 +12,21 @@ const MENU = [
     '-Checks', ['entities', 'users', 'Entities · UPI · POS', 'UPI IDs, merchants and linked persons'], ['dormant', 'clock', 'Dormant & freeze checks', 'Balance left, dormant and mule patterns'], ['geo', 'pin', 'IFSC & ATM map', 'Branches and ATM withdrawals on the map']]],
   ['PHONE', 'Phone & Location', 'phone', '#00e5ff', [
     '-CDR', ['cdrstart', 'upload', 'CDR Quick (no case)', 'Upload CDR files and analyse at once'], ['cdrsum', 'phone', 'CDR Analyzer', 'Key findings, map, journey, places, links, report'], ['cdrday', 'pin', 'CDR with money trail', 'Where each person was when the money moved'], ['telecom', 'nodes', 'Link analysis (many CDRs)', 'Direct calls, common contacts, same tower, IMEI'],
-    '-Internet & places', ['ip', 'globe', 'IP intelligence', 'Login IP → IPDR → subscriber'], ['correlation', 'clock', 'Correlation timeline', 'Calls, logins and payments on one time line'], ['celldb', 'pin', 'Cell ID database', 'Cell sites and subscriber (SDR) details']]],
+    '-Internet & places', ['ip', 'globe', 'IP intelligence', 'Login IP → IPDR → subscriber'], ['correlation', 'clock', 'Correlation timeline', 'Calls, logins and payments on one time line'], ['celldb', 'pin', 'Cell ID database', 'Cell sites and subscriber (SDR) details'], ['caf', 'users', 'CAF analysis', 'Subscriber forms (CAF): checks, links, PoS, SIM swap'], ['google', 'globe', 'Google / Gmail data', 'Google replies and Takeout: accounts, devices, login IPs'], ['mailhdr', 'mail', 'E-mail header analyzer', 'Spoofed mail, sender IP, SPF / DKIM / DMARC']]],
   ['INTEL', 'Intelligence', 'bolt', '#b388ff', [
     '-Findings', ['intel', 'bolt', 'Key findings', 'What the data shows, in plain words'], ['leads', 'flag', 'Leads', 'Observations to follow up'], ['patterns', 'chart', 'Patterns', 'Mule, layering and cash-out patterns'], ['tasks', 'check', 'Tasks', 'Investigation to-do list']]],
   ['LETTERS', 'Letters & Reports', 'letter', '#ff4d8d', [
-    '-Notices', ['letters', 'letter', 'Notices (Sec. 94 / 106 BNSS)', 'Bank, ATM, cheque, POS, UPI, telecom, ISP and other notices'], ['requisitions', 'mail', 'Requisitions', 'Pending statements, KYC, CDR and IPDR'],
+    '-Notices', ['letters', 'letter', 'Notices (Sec. 94 / 106 BNSS)', 'Bank, ATM, cheque, POS, UPI, telecom, ISP and other notices'], ['requisitions', 'mail', 'Requisitions', 'Pending statements, KYC, CDR and IPDR'], ['reqform', 'doc', 'CDR · CAF · IP requests', 'Station proforma filled from the case; IP details ISP-wise in each ISP’s Excel format'],
     '-Reports', ['reports', 'doc', 'Reports & export', 'Case report, account report, Excel workbook']]],
   ['TOOLS', 'Tools', 'gear', '#ff8a65', [
-    '-Tools', ['chat', 'msg', 'Chat viewer', 'Exported WhatsApp chats with media and analysis'], ['pdf', 'doc', 'PDF tools', 'Compress, merge, extract, edit and redact'], ['hash', 'shield', 'Hash certificate', 'Sec. 63(4)(c) BSA certificate with hash values'], ['nodal', 'phone', 'Nodal officers', 'Bank, telecom and platform nodal contacts'], ['phoneapp', 'phone', 'Phone app (Android)', 'Install SIXTH SENSE on officers’ phones'],
+    '-Tools', ['chat', 'msg', 'Chat viewer', 'Exported WhatsApp chats with media and analysis'], ['pdf', 'doc', 'PDF tools', 'Compress, merge, extract, edit and redact'], ['hash', 'shield', 'Hash certificate', 'Sec. 63(4)(c) BSA certificate with hash values'], ['apk', 'shield', 'APK analyzer', 'Fraud apps: what they do, where they send data, who signed them'], ['idcheck', 'check', 'Number checks', 'Aadhaar, IMEI, PAN, IFSC, UPI ID, SMS header'], ['nodal', 'phone', 'Nodal officers', 'Bank, telecom and platform nodal contacts'], ['phoneapp', 'phone', 'Phone app (Android)', 'Install SIXTH SENSE on officers’ phones'],
     '-System', ['backup', 'cloud', 'Drive backup', 'Encrypted backup to Google Drive'], ['users', 'ushield', 'Users & access', 'Approve officers and see the access log', 'admin'], ['settings', 'gear', 'Settings', 'Auto-lock, letterhead, preferences']]]
 ];
 const NAV_BY = {}; MENU.forEach(([g, gl, gic, col, items]) => items.forEach(x => { if (Array.isArray(x)) NAV_BY[x[0]] = [x[0], x[1], x[2], col, g]; }));
 NAV_BY.upload = NAV_BY.caseup;
-const NAV_FREE = ['start', 'cdrstart', 'caseup', 'cases', 'settings', 'backup', 'users', 'nodal', 'hash', 'pdf', 'celldb', 'chat', 'phoneapp'];
-const NAV_QCDR = ['cases', 'start', 'cdrstart', 'caseup', 'cdrsum', 'telecom', 'celldb', 'chat', 'pdf', 'hash', 'nodal', 'phoneapp', 'backup', 'users', 'settings']; // CDR Quick: only what works on CDRs alone
-const NAV_QUICK = ['cases', 'start', 'caseup', 'ncrp', 'letters', 'chat', 'pdf', 'hash', 'nodal', 'phoneapp', 'backup', 'users', 'settings']; // an NCRP-trail-only session shows just these
+const NAV_FREE = ['start', 'cdrstart', 'caseup', 'cases', 'settings', 'backup', 'users', 'nodal', 'hash', 'pdf', 'celldb', 'chat', 'phoneapp', 'mailhdr', 'apk', 'idcheck'];
+const NAV_QCDR = ['cases', 'start', 'cdrstart', 'caseup', 'cdrsum', 'reqform', 'caf', 'google', 'mailhdr', 'apk', 'idcheck', 'telecom', 'celldb', 'chat', 'pdf', 'hash', 'nodal', 'phoneapp', 'backup', 'users', 'settings']; // CDR Quick: only what works on CDRs alone
+const NAV_QUICK = ['cases', 'start', 'caseup', 'ncrp', 'letters', 'reqform', 'caf', 'google', 'mailhdr', 'apk', 'idcheck', 'chat', 'pdf', 'hash', 'nodal', 'phoneapp', 'backup', 'users', 'settings']; // an NCRP-trail-only session shows just these
 const VIEWS = {}; let CHARTS = [];
 function killCharts() { CHARTS.forEach(c => { try { c.destroy(); } catch {} }); CHARTS = []; if (typeof GraphKit !== 'undefined' && GraphKit.killAll) GraphKit.killAll(); }
 function mkChart(canvas, cfg) {
@@ -160,6 +160,15 @@ function exportTable(name, cols, rows) {
   XLSX.writeFile(wb, `${CONFIG.FILE_PREFIX}_${fileSafe(S.cur ? S.cur.meta.id : 'ADMIN')}_${fileSafe(name)}.xlsx`); audit('Exported table', name);
 }
 
+/* the same table as a PDF (landscape A4, Latin text) */
+function exportTablePdf(name, cols, rows) {
+  const { jsPDF } = window.jspdf; const pdf = new jsPDF({ unit: 'pt', format: 'a4', orientation: 'landscape', compress: true }); const W = pdf.internal.pageSize.getWidth();
+  pdf.setFont('helvetica', 'bold'); pdf.setFontSize(13); pdf.text(String(name).replace(/₹/g, 'Rs.'), 40, 40); pdf.setFont('helvetica', 'normal'); pdf.setFontSize(8.5); pdf.setTextColor(90); pdf.text((S.cur ? (S.cur.meta.crimeNo || S.cur.meta.id) + ' · ' : '') + 'made ' + fmtDT(Date.now() + 5.5 * 3600000), 40, 56); pdf.setTextColor(0);
+  pdf.autoTable({ startY: 66, head: [cols.map(c => c.label)], body: rows.map(r => cols.map(c => { const v = c.x ? c.x(r) : c.get ? c.get(r) : r[c.k]; return String(v == null ? '' : v).replace(/₹\s?/g, 'Rs. '); })), theme: 'grid', margin: { left: 40, right: 40 }, styles: { fontSize: 8, cellPadding: 3, overflow: 'linebreak' }, headStyles: { fillColor: [22, 32, 90], textColor: 255 } });
+  const n = pdf.internal.getNumberOfPages(); for (let i = 1; i <= n; i++) { pdf.setPage(i); pdf.setFontSize(7.5); pdf.setTextColor(140); pdf.text(`Page ${i} of ${n}`, W - 40, pdf.internal.pageSize.getHeight() - 18, { align: 'right' }); }
+  pdf.save(`${CONFIG.FILE_PREFIX}_${fileSafe(S.cur ? S.cur.meta.id : 'ADMIN')}_${fileSafe(name).slice(0, 60)}.pdf`); audit('Exported table (PDF)', name);
+}
+
 /* ------------------------------ global search ------------------------------ */
 /* Search in the open case / NCRP trail / CDR analysis: accounts, NCRP trail rows, numbers, transactions, CDR records,
    IP logins and IPDR. v2.3: works in every mode, never stops on an incomplete record, and opens the right page. */
@@ -185,11 +194,13 @@ function gsFind(c, q) {
   R.cdr = cdr.filter(r => (qd.length >= 5 && qd.length <= 13 && (txt(r.target).includes(qn || qd) || txt(r.other).includes(qn || qd))) || (qd.length >= 8 && (txt(r.imei).startsWith(qd) || txt(r.imsi).startsWith(qd))) || (Q.length >= 3 && !qd && has(nm(r.other), Q, 3)) || (QU.length >= 4 && txt(r.cell).toUpperCase() === QU) || has(r.addr, Q, 4)).slice(0, 2000);
   R.ips = ((c.ip && c.ip.logs) || []).filter(l => (qi && l.ip === qi) || (l.device && txt(l.device).toLowerCase() === Q)).slice(0, 500);
   R.ipdr = ((c.ip && c.ip.ipdr) || []).filter(r => (qi && r.ip === qi) || (qn && r.msisdn === qn)).slice(0, 500);
+  R.caf = ((c.work && c.work.caf) || []).filter(r => (qn.length >= 6 && (String(r.mobile).includes(qn) || (r.altNums || []).some(a => a.includes(qn)))) || has(r.name, Q, 3) || has(r.father, Q, 3) || has(r.posName, Q, 3) || (QU.length >= 4 && [r.posCode, r.imsi, r.cafNo].some(v => v && String(v).toUpperCase().includes(QU)))).slice(0, 200);
+  const G = (c.work && c.work.google) || {}; R.gacc = (G.accounts || []).filter(a => has(a.email, Q, 3) || has(a.name, Q, 3) || has(a.recoveryEmail, Q, 3) || (qn.length >= 6 && (a.phones || []).some(p => String(p.num).includes(qn)))); R.gip = (G.ips || []).filter(e => qi && e.ip === qi).slice(0, 200);
   return R;
 }
 function gsShow(q, R) {
   const sec = (title, n, html) => n ? `<h4 style="margin:14px 0 6px">${title} <span class="dim">(${nfmt(n)})</span></h4>${html}` : '';
-  const total = R.accts.length + R.ncrp.length + R.nums.length + R.txns.length + R.cdr.length + R.ips.length + R.ipdr.length;
+  const total = R.accts.length + R.ncrp.length + R.nums.length + R.txns.length + R.cdr.length + R.ips.length + R.ipdr.length + (R.caf || []).length + (R.gacc || []).length + (R.gip || []).length;
   const cdrNums = uniq(R.cdr.map(r => r.target));
   const body = !total ? `<div class="empty" style="padding:18px">Nothing found for “${esc(q)}” in this ${isQuick(S.cur) ? 'NCRP trail' : isQuickCdr(S.cur) ? 'CDR analysis' : 'case'}.<div class="small dim" style="margin-top:8px">Account numbers and UTRs: type at least 4 characters · mobile numbers: 6 digits or more · IMEI: 8 digits or more · amounts: like 49,999 or 2500.00</div></div>` :
     `<div class="cp-chips">${[['Accounts', R.accts.length + R.ncrpAcc.length], ['NCRP trail rows', R.ncrp.length], ['Numbers', R.nums.length], ['Transactions', R.txns.length], ['CDR records', R.cdr.length], ['IP / IPDR', R.ips.length + R.ipdr.length]].filter(x => x[1]).map(([t, n]) => `<span class="chip on">${t}: <b>${nfmt(n)}</b></span>`).join('')}</div>` +
@@ -199,12 +210,15 @@ function gsShow(q, R) {
     sec('Numbers', R.nums.length, R.nums.map(n => `<div class="sr-item" data-n="${n.num}"><span class="mono">${n.num}</span> <span class="small muted">${esc((n.links || []).map(l => l.kind + ': ' + l.label).join('; '))}</span></div>`).join('')) +
     sec('Transactions', R.txns.length, R.txns.slice(0, 60).map(t => `<div class="sr-item" data-t="${t.id}"><span class="mono">${t.id}</span> ${fmtDT(t.ts, t.hasTime)} <b class="${t.dr ? 'dr' : 'cr'}">${inr(t.dr || t.cr)}</b> <span class="small muted">${esc(String(t.narr || '').slice(0, 70))}</span></div>`).join('')) +
     sec('CDR records', R.cdr.length, R.cdr.slice(0, 30).map(r => `<div class="small">${fmtDT(r.ts)} <span class="mono">${esc(r.target)}</span> ${r.dir === 'OUT' ? '→' : r.dir === 'IN' ? '←' : '·'} <span class="mono">${esc(r.other || '')}</span>${typeof cpName === 'function' && cpName(r.other) ? ' (' + esc(cpName(r.other)) + ')' : ''} ${esc(r.kind)}${r.kind === 'CALL' ? ' ' + (r.dur || 0) + 's' : ''} · ${esc(r.addr || r.cell || '')}</div>`).join('') + `<div class="row" style="margin-top:8px"><button class="btn-sm btn-p" data-gcdr>Show all ${nfmt(R.cdr.length)} in the CDR Analyzer (Search & filter)</button></div>`) +
+    sec('CAF (subscriber forms)', R.caf.length, R.caf.map(r => `<div class="sr-item" data-gcaf="1"><span class="mono">${esc(r.mobile)}</span> ${esc(r.name || '')} <span class="small dim">${esc([r.operator, r.posName, r.act ? fmtDT(r.act) : ''].filter(Boolean).join(' · '))}</span></div>`).join('')) +
+    sec('Google accounts', R.gacc.length + R.gip.length, R.gacc.map(a => `<div class="sr-item" data-ggo="1">${esc(a.email || a.id)} <span class="small dim">${esc(a.name || '')}</span></div>`).join('') + R.gip.slice(0, 30).map(e => `<div class="small sr-item" data-ggo="1">${fmtDT(e.ts)} ${esc(e.ip)} → ${esc(e.acct)} ${esc(e.type || '')}</div>`).join('')) +
     sec('IP logins · IPDR', R.ips.length + R.ipdr.length, R.ips.slice(0, 30).map(l => `<div class="small">${fmtDT(l.ts)} ${esc(l.ip)} → ${esc(acctLabel(IX.acctById.get(l.acctId)))} ${esc(l.channel || '')}</div>`).join('') + R.ipdr.slice(0, 30).map(r => `<div class="small">IPDR ${esc(r.ip)}:${r.port || ''} ${fmtDT(r.start)}–${fmtTime(r.end)} → ${esc(r.msisdn)}</div>`).join(''));
   const m = modal({ title: 'Search: ' + esc(q), body, foot: false }); const root = m.el || document;
   $$('[data-a]', root).forEach(x => x.onclick = () => { m.close(); openAccount(x.dataset.a); });
   $$('[data-t]', root).forEach(x => x.onclick = () => { m.close(); openTx(x.dataset.t); });
   $$('[data-n]', root).forEach(x => x.onclick = () => { m.close(); openNumber(x.dataset.n); });
   $$('[data-na]', root).forEach(x => x.onclick = () => { m.close(); ncrpNodeModal(R.model, x.dataset.na); });
+  $$('[data-gcaf]', root).forEach(x => x.onclick = () => { m.close(); CAFV.q = q; CAFV.tab = 'list'; go('caf'); }); $$('[data-ggo]', root).forEach(x => x.onclick = () => { m.close(); GOV.tab = 'ip'; GOV.q = q; go('google'); });
   const gc = $('[data-gcdr]', root); if (gc) gc.onclick = () => { m.close(); const qd = q.replace(/\D/g, ''); CGL.log = Object.assign({}, CGL.log, { num: qd.length >= 5 && qd.length <= 13 && !/[a-z]/i.test(q) ? (normPhone(q) || qd) : '' }); CDA.q = CGL.log.num ? '' : q; CDA.num = '*'; CDA.tab = 'log'; go('cdrsum'); };
 }
 

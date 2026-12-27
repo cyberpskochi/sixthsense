@@ -132,7 +132,7 @@ function ivFusion(B) {
   if ($('#fMap', B) && typeof L !== 'undefined') {
     if (GEO_MAP) { try { GEO_MAP.remove(); } catch {} GEO_MAP = null; }
     const map = GEO_MAP = L.map($('#fMap', B), { preferCanvas: true }).setView([22.5, 80], 5);
-    if (S.prefs.mapTiles) L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, attribution: '© OpenStreetMap contributors' }).addTo(map);
+    MAPT.attach(map);
     const colors = ['#ff2e88', '#00e5ff', '#ffb300', '#00ff9d', '#b388ff', '#ff6e40', '#2f9bff']; const accs = uniq(pts.map(p => p.r.a.acctNo)); const b = [];
     for (const { r, l } of pts) { const col = colors[accs.indexOf(r.a.acctNo) % colors.length]; b.push([l.lat, l.lon]); L.circleMarker([l.lat, l.lon], { radius: 8, color: col, fillColor: col, fillOpacity: .5, weight: 2 }).addTo(map).bindPopup(`<b>${esc(acctName(r.a))}</b><br>${esc(r.role)} ${esc(inr(r.amt))}<br>${esc(fmtDT(r.ts))}<br>${esc(l.num)} · ${esc(l.addr || 'cell ' + l.cell)}`); }
     if (b.length) map.fitBounds(b, { padding: [30, 30], maxZoom: 14 }); else $('#fMap', B).insertAdjacentHTML('beforeend', '<div class="small dim" style="position:absolute;z-index:500;padding:10px">The CDRs have no latitude / longitude columns — see the addresses in the table below.</div>');

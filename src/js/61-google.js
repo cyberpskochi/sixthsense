@@ -1,0 +1,156 @@
+/* ============================ GOOGLE / GMAIL DATA ============================
+   Google's law-enforcement replies, read in this browser:
+   - GOOGLE SUBSCRIBER INFORMATION (account, recovery e-mail / SMS, phones, creation IP, IP ACTIVITY table);
+   - ANDROID DEVICE CONFIGURATION SERVICE DATA (Android ID, IMEI, serial, MAC, signed-in accounts, SIM network,
+     last-data IP); change-history files; any table in the reply;
+   - the reply ZIP as it comes (a ZIP holding a ZIP per account; "Preserved_001…" copies are merged);
+   - Google Takeout parts: Access Log Activity (CSV), Contacts (.vcf), Mail (.mbox — headers only).
+   Google times are UTC; everything is shown in IST. Phones, e-mails, IMEIs and IPs are checked against the case
+   (CDRs, bank KYC, CAFs), and the login IPs go ISP-wise to the IP request page.                                     */
+const GOV = { tab: 'over', pub: true, q: '' };
+const gUtcToIst = s => { s = String(s || '').trim(); if (!s) return null; let t = Date.parse(s.replace(/\s+UTC$|\s+Z$|Z$/i, '').replace(' ', 'T') + 'Z'); if (!isFinite(t)) t = Date.parse(s.replace(/\bUTC\b/, 'GMT')); if (!isFinite(t)) { const pd = parseDateTime(s.replace(/\s*(UTC|GMT|Z)\s*$/i, '')); t = pd && pd.ts ? pd.ts : NaN; return isFinite(t) ? t + 5.5 * 3600000 : null; } return t + 5.5 * 3600000; };
+const gPhones = s => uniq((String(s || '').match(/\+?\d[\d\s\-()]{8,16}\d/g) || []).map(x => { const d = x.replace(/\D/g, ''); return d.length === 12 && d.startsWith('91') ? d.slice(2) : d.length === 10 ? d : d.length > 10 ? '+' + d : ''; }).filter(Boolean));
+const gEmails = s => uniq((String(s || '').match(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g) || []).map(x => x.toLowerCase()));
+function gParseHtml(text, name) {
+  const doc = new DOMParser().parseFromString(String(text).replace(/<br\s*\/?>/gi, '\n').replace(/<\/(p|div|li|tr|h\d)>/gi, '$&\n'), 'text/html'); const body = doc.body ? doc.body.textContent || '' : text; const up = body.toUpperCase();
+  const kv = []; const seenK = new Set();
+  const addKV = (k, v) => { k = String(k).replace(/\s+/g, ' ').trim(); v = String(v || '').replace(/\s+/g, ' ').trim(); if (!k || k.length > 70) return; kv.push([k, v]); seenK.add(k.toLowerCase()); };
+  doc.querySelectorAll('li').forEach(li => { const t = (li.textContent || '').replace(/\s+/g, ' ').trim(); const m = t.match(/^([^:]{2,70}?):\s*(.*)$/); if (m) addKV(m[1], m[2]); });
+  for (const ln of body.split(/\n/)) { const m = ln.trim().match(/^([A-Za-z][A-Za-z0-9 ()\/&.\-+']{2,60}?):\s*(.*)$/); if (m && !seenK.has(m[1].trim().toLowerCase()) && !/^https?$/i.test(m[1])) addKV(m[1], m[2]); }
+  const get = (...keys) => { for (const k of keys) { const r = kv.find(([a]) => a.toLowerCase() === k.toLowerCase()); if (r && r[1]) return r[1]; } return ''; };
+  const tables = Array.from(doc.querySelectorAll('table')).map(tb => { const rows = Array.from(tb.querySelectorAll('tr')).map(tr => Array.from(tr.querySelectorAll('th,td')).map(td => (td.textContent || '').replace(/\s+/g, ' ').trim())); const hi = rows.findIndex(r => r.filter(Boolean).length >= 2); return hi < 0 ? null : { head: rows[hi], rows: rows.slice(hi + 1).filter(r => r.some(Boolean)) }; }).filter(Boolean);
+  const kind = /GOOGLE SUBSCRIBER INFORMATION|ACCOUNT RECOVERY|GOOGLE ACCOUNT ID/.test(up) ? 'subscriber' : /ANDROID DEVICE CONFIGURATION|DEVICE AND ACCOUNT IDENTIFIERS/.test(up) || (/ANDROID ID/.test(up) && /IMEI/.test(up)) ? 'device' : /CHANGE HISTORY|ACCOUNT CHANGES/.test(up) ? 'changes' : tables.length ? 'tables' : '';
+  return { kind, kv, get, tables, name, text: body };
+}
+const gCol = (head, ...names) => { const H = head.map(h => String(h).toLowerCase().replace(/\s+/g, ' ').trim()); for (const n of names) { const i = H.indexOf(n); if (i >= 0) return i; } for (const n of names) { const i = H.findIndex(h => h.includes(n)); if (i >= 0) return i; } return -1; };
+function gIpRows(tb, acct, src) {
+  const H = tb.head; const iT = gCol(H, 'timestamp', 'time', 'activity timestamp', 'date'), iI = gCol(H, 'ip address', 'ip'), iA = gCol(H, 'activity type', 'type', 'event'), iD = gCol(H, 'android id'), iV = gCol(H, 'apple ios idfv', 'idfv'), iU = gCol(H, 'user agent');
+  if (iT < 0 || iI < 0) return []; const out = [];
+  for (const r of tb.rows) { const ip = normIP(String(r[iI] || '').split(/[\s,]/)[0]); const ts = gUtcToIst(r[iT]); if (!ip || !ts) continue; out.push({ ip, ts, type: iA >= 0 ? r[iA] : '', android: iD >= 0 ? r[iD] : '', idfv: iV >= 0 ? r[iV] : '', ua: iU >= 0 ? r[iU] : '', acct, src }); }
+  return out;
+}
+function gSubscriber(P) {
+  const g = P.get; const tos = g('Terms of Service IP'); const tosIp = normIP((tos.match(/(?:\d{1,3}\.){3}\d{1,3}|[0-9a-f]{1,4}(?::[0-9a-f]{0,4}){2,7}/i) || [''])[0]); const tosTs = gUtcToIst((tos.match(/on\s+(.+)$/i) || [])[1] || g('Created on'));
+  const email = (gEmails(g('e-Mail', 'Email', 'E-mail')) || [])[0] || ''; const acct = g('Google Account ID') || email || P.name;
+  const phones = []; const addP = (s, kind) => gPhones(s).forEach(num => phones.push({ num, kind, acct: email || acct }));
+  addP(g('Recovery SMS'), 'Recovery SMS'); addP(g('User Phone Numbers'), 'User phone'); addP(g('2-Step Verification Phone Numbers'), '2-step verification'); addP(g('Phone Numbers', 'Phone Number'), 'Phone');
+  const A = { id: acct, email, name: g('Name') || [g('Given Name'), g('Family Name')].filter(Boolean).join(' '), created: gUtcToIst(g('Created on')), tosIp, tosTs, tosLang: g('Terms of Service Language'), tosCountry: g('Terms of Service Country'), birthday: g('Birthday (Month Day, Year)', 'Birthday'), services: g('Services'), status: g('Status'), lastUpdated: g('Last Updated Date'), deletion: g('Deletion Date'), deletionIp: g('Deletion IP'),
+    contactEmail: (gEmails(g('Contact e-Mail')) || [])[0] || '', recoveryEmail: (gEmails(g('Recovery e-Mail')) || [])[0] || '', altEmails: gEmails(g('Alternate e-Mails')), phones: uniq(phones.map(p => p.num)).map(n => phones.find(p => p.num === n)), files: [P.name] };
+  const ips = []; for (const tb of P.tables) ips.push(...gIpRows(tb, email || acct, P.name));
+  if (tosIp && tosTs) ips.push({ ip: tosIp, ts: tosTs, type: 'Account created (ToS IP)', acct: email || acct, src: P.name });
+  return { A, ips, phones };
+}
+function gDevice(P) {
+  const g = P.get; const aid = g('Android ID'); const dec = /^\d+$/.test(aid) ? aid : /^[0-9a-f]{16}$/i.test(aid) ? BigInt('0x' + aid).toString() : aid; const hex = /^\d+$/.test(aid) ? BigInt(aid).toString(16).padStart(16, '0') : aid.toLowerCase();
+  const list = s => uniq(String(s || '').split(/[,;\s]+/).map(x => x.trim()).filter(x => x.length > 3));
+  const D = { androidId: dec, androidHex: hex, imeis: list(g('IMEI(s)', 'IMEI')).filter(x => /^\d{14,16}$/.test(x)), meids: list(g('MEID(s)', 'MEID')), serials: list(g('Serial Number(s)', 'Serial Number')), macs: list(g('MAC Addresses', 'MAC Address')), users: gEmails(g('Users', 'User', 'Accounts')), model: g('Model'), brand: g('Brand'), manufacturer: g('Manufacturer'), device: g('Device'), product: g('Product'),
+    simOp: g('Current SIM Operator(MCC+MNC)', 'Current SIM Operator'), cellOp: g('Current Cell Operator(MCC+MNC)', 'Current Cell Operator'), net: g('Data Network Type'), reg: gUtcToIst(g('Registration Time')), first: gUtcToIst(g('First Data Connection Time')), last: gUtcToIst(g('Time of Last Data Connection')), lastIp: normIP(g('IP address from Last Data Connection', 'Last Data Connection IP')), file: P.name };
+  const ips = D.lastIp && D.last ? [{ ip: D.lastIp, ts: D.last, type: 'Last data connection (device)', acct: (D.users[0] || 'Android ' + D.androidId), android: D.androidId, src: P.name }] : [];
+  return { D, ips };
+}
+function gChanges(P, acct) { const out = []; for (const tb of P.tables) { const H = tb.head; const iT = gCol(H, 'timestamp', 'time', 'date'); if (iT < 0) continue; const iI = gCol(H, 'ip address', 'ip'), iC = gCol(H, 'change type', 'type', 'event', 'change'), iO = gCol(H, 'old value', 'old'), iN = gCol(H, 'new value', 'new', 'value');
+  for (const r of tb.rows) { const ts = gUtcToIst(r[iT]); if (!ts) continue; out.push({ ts, ip: iI >= 0 ? normIP(r[iI]) : '', type: iC >= 0 ? r[iC] : '', old: iO >= 0 ? r[iO] : '', nw: iN >= 0 ? r[iN] : '', acct, src: P.name }); } } return out; }
+function gCsvRows(text) { const wb = XLSX.read(text, { type: 'string', raw: true }); const ws = wb.Sheets[wb.SheetNames[0]]; return XLSX.utils.sheet_to_json(ws, { header: 1, raw: false, defval: '' }); }
+function gTakeoutAccess(text, src) { const rows = gCsvRows(text); if (rows.length < 2) return []; const H = rows[0].map(String); const iT = gCol(H, 'activity timestamp', 'timestamp'), iI = gCol(H, 'ip address'), iP = gCol(H, 'product name'), iS = gCol(H, 'sub-product name'), iA = gCol(H, 'activity type'), iU = gCol(H, 'user agent'), iC = gCol(H, 'activity city'), iG = gCol(H, 'gaia id');
+  if (iT < 0 || iI < 0) return []; const out = []; for (const r of rows.slice(1)) { const ip = normIP(r[iI]); const ts = gUtcToIst(r[iT]); if (!ip || !ts) continue; out.push({ ip, ts, type: ['Takeout', r[iP], r[iS], r[iA]].filter(Boolean).join(' · '), ua: iU >= 0 ? r[iU] : '', city: iC >= 0 ? r[iC] : '', acct: iG >= 0 && r[iG] ? 'Gaia ' + r[iG] : src.split('/')[0], src }); } return out; }
+function gVcf(text, src) { const out = []; for (const card of String(text).split(/END:VCARD/i)) { const fn = (card.match(/^FN[^:]*:(.*)$/im) || [])[1] || ''; const tels = (card.match(/^TEL[^:]*:(.*)$/gim) || []).map(l => l.replace(/^TEL[^:]*:/i, '')); const ems = (card.match(/^EMAIL[^:]*:(.*)$/gim) || []).map(l => l.replace(/^EMAIL[^:]*:/i, '').trim().toLowerCase()); const ph = uniq(tels.flatMap(gPhones)); if (fn || ph.length || ems.length) out.push({ name: fn.trim(), phones: ph, emails: ems, src }); } return out; }
+async function gMbox(blob, src, onProg) { // headers only, streamed
+  const R = blob.stream().pipeThrough(new TextDecoderStream()).getReader(); let buf = '', inHdr = false, cur = null, n = 0; const msgs = []; let read = 0;
+  const flush = () => { if (cur) { msgs.push(cur); n++; } cur = null; };
+  for (;;) { const { value, done } = await R.read(); if (value) { buf += value; read += value.length; } const lines = buf.split(/\r?\n/); buf = done ? '' : lines.pop();
+    for (const ln of lines) { if (/^From \S+.*\d{4}\s*$/.test(ln)) { flush(); cur = { from: '', to: '', subj: '', date: '' }; inHdr = true; continue; } if (!inHdr || !cur) continue; if (!ln.trim()) { inHdr = false; continue; } const m = ln.match(/^(From|To|Subject|Date):\s*(.*)$/i); if (m) cur[{ from: 'from', to: 'to', subject: 'subj', date: 'date' }[m[1].toLowerCase()]] = m[2].slice(0, 200); }
+    if (onProg && n % 500 === 0) onProg(`Mail: ${n} messages read`); if (done) break; if (msgs.length > 200000) break; }
+  flush(); return msgs.map(m => Object.assign(m, { ts: gUtcToIst(m.date) || null, src }));
+}
+/* read any file of a Google reply (HTML, ZIP, CSV, VCF, MBOX) into a result bag */
+async function gReadAny(blob, name, bag, onProg, depth = 0) {
+  const low = name.toLowerCase();
+  if (/\.zip$/i.test(low) && depth < 4) { const ents = await chReadZip(blob); for (const e of ents) { if (e.size > 2.5e9) continue; if (/\.(zip|html?|csv|vcf|mbox|json)$/i.test(e.path) && !/__MACOSX/.test(e.path)) { onProg && onProg('Reading ' + e.path); await gReadAny(await e.get(), e.path, bag, onProg, depth + 1); } } return; }
+  if (/\.mbox$/i.test(low)) { bag.mail.push(...await gMbox(blob, name, onProg)); bag.files.push({ name, kind: 'Mail (headers only)' }); return; }
+  const text = await blob.text();
+  if (/\.vcf$/i.test(low)) { bag.contacts.push(...gVcf(text, name)); bag.files.push({ name, kind: 'Contacts' }); return; }
+  if (/\.csv$/i.test(low)) { const ips = gTakeoutAccess(text, name); if (ips.length) { bag.ips.push(...ips); bag.files.push({ name, kind: 'Takeout access log' }); } else bag.files.push({ name, kind: 'CSV (not used)' }); return; }
+  if (/\.json$/i.test(low)) { bag.files.push({ name, kind: 'JSON (not used)' }); return; }
+  const P = gParseHtml(text, name);
+  if (P.kind === 'subscriber') { const r = gSubscriber(P); bag.accounts.push(r.A); bag.ips.push(...r.ips); bag.files.push({ name, kind: 'Subscriber information', acct: r.A.email || r.A.id }); }
+  else if (P.kind === 'device') { const r = gDevice(P); bag.devices.push(r.D); bag.ips.push(...r.ips); bag.files.push({ name, kind: 'Android device', acct: r.D.users.join(', ') }); }
+  else if (P.kind === 'changes' || P.kind === 'tables') { const em = (gEmails(name)[0] || gEmails(P.text.slice(0, 3000))[0] || ''); const ch = gChanges(P, em); const ips = []; for (const tb of P.tables) ips.push(...gIpRows(tb, em, name)); if (ch.length && P.kind === 'changes') { bag.changes.push(...ch); bag.files.push({ name, kind: 'Change history', acct: em }); } else if (ips.length) { bag.ips.push(...ips); bag.files.push({ name, kind: 'IP activity', acct: em }); } else bag.files.push({ name, kind: 'Not recognised' }); }
+  else bag.files.push({ name, kind: 'Not recognised' });
+}
+function gMerge(w, bag) {
+  const accts = new Map((w.accounts || []).map(a => [a.email || a.id, a]));
+  for (const a of bag.accounts) { const k = a.email || a.id; const x = accts.get(k); if (!x) accts.set(k, a); else { for (const f of Object.keys(a)) if (x[f] == null || x[f] === '' || (Array.isArray(x[f]) && !x[f].length)) x[f] = a[f]; x.phones = uniq((x.phones || []).concat(a.phones || []).map(p => JSON.stringify(p))).map(s => JSON.parse(s)); x.files = uniq((x.files || []).concat(a.files || [])); } }
+  w.accounts = Array.from(accts.values()); const gaia = new Map(w.accounts.filter(a => a.id && a.email).map(a => ['Gaia ' + a.id, a.email])); for (const e of bag.ips) if (gaia.has(e.acct)) e.acct = gaia.get(e.acct);
+  const devs = new Map((w.devices || []).map(d => [d.androidId || d.file, d])); for (const d of bag.devices) devs.set(d.androidId || d.file, Object.assign(devs.get(d.androidId || d.file) || {}, d)); w.devices = Array.from(devs.values());
+  const ik = e => e.ip + '|' + Math.round(e.ts / 1000) + '|' + (e.type || '') + '|' + (e.acct || ''); const ips = new Map((w.ips || []).map(e => [ik(e), e])); for (const e of bag.ips) if (!ips.has(ik(e))) ips.set(ik(e), e); w.ips = Array.from(ips.values()).sort((a, b) => a.ts - b.ts); // Preserved_001… copies merge here
+  const ck = e => e.ts + '|' + e.type + '|' + e.nw; const ch = new Map((w.changes || []).map(e => [ck(e), e])); for (const e of bag.changes) ch.set(ck(e), e); w.changes = Array.from(ch.values()).sort((a, b) => a.ts - b.ts);
+  w.contacts = (w.contacts || []).concat(bag.contacts).slice(0, 50000); w.mail = (w.mail || []).concat(bag.mail).slice(0, 200000);
+  w.files = (w.files || []).concat(bag.files.map(f => Object.assign(f, { at: nowStamp() })));
+  w.phones = uniq(w.accounts.flatMap(a => (a.phones || []).map(p => p.num + '|' + (a.email || a.id) + '|' + p.kind))).map(s => { const [num, acct, kind] = s.split('|'); return { num, acct, kind }; });
+}
+function gCaseHits() {
+  const c = S.cur; const cdrN = new Map(); for (const r of c.telecom.cdr) { for (const n of [r.target, r.other]) { if (!n) continue; cdrN.set(n, (cdrN.get(n) || 0) + 1); } }
+  const kyc = new Map(); for (const a of c.accts) for (const n of (a.mobiles || []).concat(a.altMobiles || [])) kyc.set(n, a);
+  const caf = new Map((c.work.caf || []).map(r => [r.mobile, r])); const imeis = new Set(c.telecom.cdr.map(r => String(r.imei || '').slice(0, 14)).filter(x => x.length === 14));
+  const mailIn = new Set(c.accts.flatMap(a => a.emails || []).map(x => String(x).toLowerCase()));
+  return { cdrN, kyc, caf, imeis, mailIn };
+}
+function gLeads(w) {
+  const L = []; const H = gCaseHits(); const add = (lvl, what, val, why, next) => L.push({ lvl, what, val, why, next });
+  for (const p of w.phones || []) { const n = p.num.replace(/^\+91/, ''); const hit = [H.cdrN.get(n) ? `in the CDRs (${H.cdrN.get(n)} records)` : '', H.kyc.get(n) ? `bank KYC of ${H.kyc.get(n).acctNo}` : '', H.caf.get(n) ? `CAF: ${H.caf.get(n).name}` : ''].filter(Boolean);
+    add(hit.length ? 'FLAG' : 'LEAD', p.kind + ' on ' + p.acct, p.num, hit.length ? 'Also ' + hit.join(', ') : 'The strongest identity link of the account', 'Request CAF and CDR of the number'); }
+  for (const a of w.accounts || []) { if (a.recoveryEmail) add(H.mailIn.has(a.recoveryEmail) ? 'FLAG' : 'LEAD', 'Recovery e-mail of ' + (a.email || a.id), a.recoveryEmail, H.mailIn.has(a.recoveryEmail) ? 'Also in a bank KYC of this case' : 'Another address of the same person — often shows the real identity', 'Request its subscriber details and logins');
+    for (const e of a.altEmails || []) add('LEAD', 'Alternate e-mail of ' + (a.email || a.id), e, 'Another address on the account', 'Check it too');
+    if (a.tosIp) add('LEAD', 'Account-creation IP of ' + (a.email || a.id), a.tosIp, 'Created ' + (a.tosTs ? fmtDT(a.tosTs) + ' IST' : ''), 'Request the ISP for the subscriber at that time'); }
+  for (const d of w.devices || []) { for (const im of d.imeis) add(H.imeis.has(im.slice(0, 14)) ? 'FLAG' : 'LEAD', 'IMEI of the device ' + [d.brand, d.model].filter(Boolean).join(' '), im, H.imeis.has(im.slice(0, 14)) ? 'Also used in a CDR of this case' : 'Every SIM used in this handset shows in an IMEI CDR', 'Request IMEI CDR');
+    if (d.androidId) add('INFO', 'Android ID', d.androidId + (d.androidHex ? ' (hex ' + d.androidHex + ')' : ''), 'Ties the handset to the login history' + (d.users.length ? ' of ' + d.users.join(', ') : ''), ''); }
+  const pub = (w.ips || []).filter(e => ['public', 'v6', 'cgnat'].includes(ipClass(e.ip).t)); const by = groupBy(pub, e => e.ip);
+  for (const [ip, l] of Array.from(by).sort((a, b) => b[1].length - a[1].length).slice(0, 25)) { const accts = uniq(l.map(e => e.acct)); add(accts.length > 1 ? 'FLAG' : 'LEAD', 'Login IP' + (accts.length > 1 ? ' shared by ' + accts.length + ' accounts' : ''), ip, `${l.length} event(s), ${fmtDT(l[0].ts)} to ${fmtDT(l[l.length - 1].ts)} IST · ${ispOf(ip).isp || 'ISP not known'}`, 'IP request to the ISP (ISP-wise page)'); }
+  return L.sort((a, b) => ['FLAG', 'LEAD', 'INFO'].indexOf(a.lvl) - ['FLAG', 'LEAD', 'INFO'].indexOf(b.lvl));
+}
+function gCorrelation(w) {
+  const out = []; const A = w.accounts || [];
+  const grp = (title, f) => { const m = new Map(); for (const a of A) for (const v of f(a)) { if (!v) continue; if (!m.has(v)) m.set(v, new Set()); m.get(v).add(a.email || a.id); } for (const [v, s] of m) if (s.size >= 2) out.push({ t: title, v, accts: Array.from(s) }); };
+  grp('Same phone number', a => (a.phones || []).map(p => p.num)); grp('Same recovery / alternate e-mail', a => [a.recoveryEmail, a.contactEmail].concat(a.altEmails || [])); grp('Same name', a => [cafNorm(a.name)]); grp('Created from the same IP', a => [a.tosIp]);
+  const ipAcc = new Map(); for (const e of w.ips || []) { if (!['public', 'v6'].includes(ipClass(e.ip).t)) continue; const k = e.ip.includes(':') ? e.ip.split(':').slice(0, 4).join(':') + '::/64' : e.ip; if (!ipAcc.has(k)) ipAcc.set(k, new Set()); ipAcc.get(k).add(e.acct); } for (const [v, s] of ipAcc) if (s.size >= 2) out.push({ t: 'Logins from the same IP / IPv6 network', v, accts: Array.from(s) });
+  const andr = new Map(); for (const e of w.ips || []) if (e.android) { if (!andr.has(e.android)) andr.set(e.android, new Set()); andr.get(e.android).add(e.acct); } for (const d of w.devices || []) for (const u of d.users) { if (!andr.has(d.androidId)) andr.set(d.androidId, new Set()); andr.get(d.androidId).add(u); } for (const [v, s] of andr) if (s.size >= 2) out.push({ t: 'Same Android device', v, accts: Array.from(s) });
+  const cr = A.filter(a => a.created).sort((a, b) => a.created - b.created); for (let i = 1; i < cr.length; i++) if (cr[i].created - cr[i - 1].created <= 864e5) out.push({ t: cr[i].created - cr[i - 1].created <= 36e5 ? 'Created within 1 hour' : 'Created within 24 hours', v: fmtDT(cr[i - 1].created) + ' / ' + fmtDT(cr[i].created), accts: [cr[i - 1].email || cr[i - 1].id, cr[i].email || cr[i].id] });
+  return out;
+}
+async function gImport(files, el) {
+  const c = S.cur; const w = c.work.google = c.work.google || {}; const bag = { accounts: [], devices: [], ips: [], changes: [], contacts: [], mail: [], files: [] }; const st = $('#gSt', el);
+  for (const f of files) { try { await gReadAny(f, f.name, bag, m => { if (st) st.textContent = m; }); audit('Google data imported', f.name + ' (' + Math.round(f.size / 1024) + ' KB)'); } catch (e) { console.error(e); toast(f.name + ': ' + e.message, 'err', 7000); } }
+  gMerge(w, bag); markDirty('work'); if (st) st.textContent = '';
+  const rec = bag.files.filter(x => !/not recognised|not used/i.test(x.kind)).length; toast(rec ? `${rec} Google file(s) read · ${bag.accounts.length} account(s), ${bag.devices.length} device(s), ${bag.ips.length} IP event(s)` : 'No Google subscriber, device, IP or Takeout file was recognised.', rec ? 'ok' : 'warn', 6000); go('google');
+}
+VIEWS.google = el => {
+  const c = S.cur; const w = c.work.google || {}; const has = (w.files || []).length; const A = w.accounts || [], Dv = w.devices || [], IPs = w.ips || [];
+  const leads = has ? gLeads(w) : []; const corr = has ? gCorrelation(w) : []; const pubIps = IPs.filter(e => ['public', 'v6', 'cgnat'].includes(ipClass(e.ip).t));
+  el.innerHTML = pageHead('Google / Gmail data', 'Google’s replies (subscriber information, Android device data, change history, IP activity) and Takeout parts — the ZIP as it comes, HTML, CSV, VCF or MBOX. Times are converted from UTC to IST.', `<button class="btn-p" id="gUp">⇪ Add Google files</button><button id="gIp" ${pubIps.length ? '' : 'disabled'}>🌐 IP request (ISP-wise)</button><button id="gCdr" ${(w.phones || []).length ? '' : 'disabled'}>☏ CDR / CAF of the phones</button><button id="gX" ${has ? '' : 'disabled'}>⇩ Excel</button>${has ? '<button class="btn-d" id="gClr">Clear</button>' : ''}`) +
+    `<div id="gSt" class="small" style="margin-bottom:6px"></div>` + (!has ? `<div class="card">${emptyState('No Google data yet. Add the reply ZIP from Google (or its HTML files), or Takeout parts.')}<p class="small dim">Read: GOOGLE SUBSCRIBER INFORMATION · ANDROID DEVICE CONFIGURATION SERVICE DATA · change history · any IP table · Takeout “Access Log Activity” CSV · Contacts (.vcf) · Mail (.mbox, headers only). Nothing leaves this browser.</p></div>` :
+    `<div class="grid g4" style="margin-bottom:12px">${kpi('Accounts', nfmt(A.length), A.map(a => a.email || a.id).slice(0, 2).join(', '))}${kpi('Devices', nfmt(Dv.length), uniq(Dv.map(d => [d.brand, d.model].filter(Boolean).join(' '))).slice(0, 2).join(', ') || '—', 'rgba(179,136,255,.35)')}${kpi('IP events (IST)', nfmt(IPs.length), nfmt(uniq(pubIps.map(e => e.ip)).length) + ' public IP(s)', 'rgba(0,229,255,.35)')}${kpi('Leads', nfmt(leads.length), leads.filter(l => l.lvl === 'FLAG').length + ' also in this case', 'rgba(255,77,94,.35)')}</div>
+     <div class="tabs" style="margin-bottom:10px">${[['over', 'Accounts & leads'], ['ip', 'IP activity (' + IPs.length + ')'], ['ips', 'IP summary'], ['dev', 'Devices (' + Dv.length + ')'], ['corr', 'Correlation (' + corr.length + ')'], ['chg', 'Changes (' + (w.changes || []).length + ')'], ['tk', 'Takeout'], ['files', 'Files (' + w.files.length + ')']].map(([k, t]) => `<button class="tab ${GOV.tab === k ? 'on' : ''}" data-gt="${k}">${esc(t)}</button>`).join('')}</div><div class="card" id="gB"></div>`);
+  const pick = () => { const i = document.createElement('input'); i.type = 'file'; i.multiple = true; i.accept = '.zip,.html,.htm,.csv,.vcf,.mbox,.json'; i.onchange = () => i.files.length && gImport(Array.from(i.files), el); i.click(); };
+  $('#gUp', el).onclick = pick; if (!has) return;
+  $('#gIp', el).onclick = () => { IPR.src.google = true; IPR.tab = 'ip'; go('reqform'); }; $('#gCdr', el).onclick = () => { IPR.tab = 'cdr'; go('reqform'); };
+  $('#gClr', el).onclick = async () => { if (!await confirmBox('Clear Google data', 'Remove all Google data of this case?', 'Clear', true)) return; delete c.work.google; markDirty('work'); audit('Google data cleared'); go('google'); };
+  $$('[data-gt]', el).forEach(b => b.onclick = () => { GOV.tab = b.dataset.gt; go('google'); });
+  const B = $('#gB', el);
+  const ipCols = [{ label: 'Time (IST)', get: e => fmtDT(e.ts) }, { label: 'IP address', html: e => `<span class="mono">${esc(e.ip)}</span>`, x: e => e.ip }, { label: 'Type', get: e => ipClass(e.ip).label }, { label: 'ISP (likely)', get: e => ispOf(e.ip).isp }, { label: 'Activity', k: 'type' }, { label: 'Account', k: 'acct' }, { label: 'Android ID', k: 'android' }, { label: 'File', k: 'src' }];
+  const lCols = [{ label: 'Level', html: l => badge(l.lvl === 'FLAG' ? 'ALSO IN CASE' : l.lvl, l.lvl === 'FLAG' ? 'red' : l.lvl === 'LEAD' ? 'cyan' : 'gray'), x: l => l.lvl }, { label: 'What', k: 'what' }, { label: 'Value', html: l => `<span class="mono">${esc(l.val)}</span>`, x: l => l.val }, { label: 'Why', k: 'why' }, { label: 'Next step', k: 'next' }];
+  const sumRows = Array.from(groupBy(IPs, e => e.ip)).map(([ip, l]) => ({ ip, n: l.length, first: l[0].ts, last: l[l.length - 1].ts, accts: uniq(l.map(e => e.acct)), types: uniq(l.map(e => e.type).filter(Boolean)).slice(0, 4), cls: ipClass(ip) })).sort((a, b) => b.n - a.n);
+  const sCols = [{ label: 'IP address', html: r => `<span class="mono">${esc(r.ip)}</span>`, x: r => r.ip }, { label: 'Type', get: r => r.cls.label }, { label: 'ISP (likely)', get: r => ispOf(r.ip).isp }, { label: 'Events', num: 1, k: 'n' }, { label: 'First (IST)', get: r => fmtDT(r.first) }, { label: 'Last (IST)', get: r => fmtDT(r.last) }, { label: 'Accounts', get: r => r.accts.join(', ') }, { label: 'Activity', get: r => r.types.join(', ') }];
+  const dCols = [{ label: 'Device', get: d => [d.brand, d.model, d.device].filter(Boolean).join(' · ') }, { label: 'Android ID (dec / hex)', get: d => [d.androidId, d.androidHex].filter(Boolean).join(' / ') }, { label: 'IMEI', get: d => d.imeis.join(', ') }, { label: 'Serial / MAC', get: d => d.serials.concat(d.macs).join(', ') }, { label: 'Signed-in accounts', get: d => d.users.join(', ') }, { label: 'SIM / cell network', get: d => [d.simOp, d.cellOp].filter(Boolean).join(' / ') }, { label: 'Registered (IST)', get: d => d.reg ? fmtDT(d.reg) : '' }, { label: 'Last data (IST)', get: d => d.last ? fmtDT(d.last) : '' }, { label: 'Last-data IP', get: d => d.lastIp || '' }];
+  const cCols = [{ label: 'Link', k: 't' }, { label: 'Value', k: 'v' }, { label: 'Accounts', get: x => x.accts.join(', ') }];
+  const chCols = [{ label: 'Time (IST)', get: e => fmtDT(e.ts) }, { label: 'Change', k: 'type' }, { label: 'Old', k: 'old' }, { label: 'New', k: 'nw' }, { label: 'IP', k: 'ip' }, { label: 'Account', k: 'acct' }];
+  if (GOV.tab === 'over') B.innerHTML = `<div class="grid g2" style="margin-bottom:12px">${A.map(a => `<div class="card"><h3 style="margin:0">${esc(a.email || a.id)}</h3><div class="kv2 small" style="margin-top:8px">${[['Name', a.name], ['Google Account ID', a.id !== a.email ? a.id : ''], ['Created (IST)', a.created ? fmtDT(a.created) : ''], ['Creation IP', a.tosIp], ['Recovery e-mail', a.recoveryEmail], ['Contact e-mail', a.contactEmail], ['Alternate e-mails', (a.altEmails || []).join(', ')], ['Phones', (a.phones || []).map(p => p.num + ' (' + p.kind + ')').join(', ')], ['Birthday', a.birthday], ['Status', a.status], ['Services', a.services], ['Last updated', a.lastUpdated], ['Deleted', [a.deletion, a.deletionIp].filter(Boolean).join(' · ')]].filter(x => x[1]).map(([k, v]) => `<div><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join('')}</div></div>`).join('') || '<div class="small dim">No subscriber file yet (only devices / IP files).</div>'}</div><h3>Leads</h3>${simpleTable(lCols, leads, { maxH: 460, empty: 'No lead.' })}`;
+  else if (GOV.tab === 'ip') { const q = GOV.q.toLowerCase(); const rows = (GOV.pub ? pubIps : IPs).filter(e => !q || (e.ip + ' ' + e.type + ' ' + e.acct).toLowerCase().includes(q)); B.innerHTML = `<div class="row" style="margin-bottom:8px;flex-wrap:wrap"><label class="row small"><input type="checkbox" id="gPub" ${GOV.pub ? 'checked' : ''}> Public IPs only</label><input id="gQ" placeholder="Filter: IP, activity, account" value="${esc(GOV.q)}" style="width:240px"><span class="small dim">${nfmt(rows.length)} event(s)</span></div>${simpleTable(ipCols, rows.slice(0, 5000), { maxH: 560 })}${rows.length > 5000 ? '<div class="small dim">First 5,000 shown — the Excel has all.</div>' : ''}`; $('#gPub', B).onchange = e => { GOV.pub = e.target.checked; go('google'); }; $('#gQ', B).onchange = e => { GOV.q = e.target.value; go('google'); }; }
+  else if (GOV.tab === 'ips') B.innerHTML = simpleTable(sCols, sumRows, { maxH: 600 });
+  else if (GOV.tab === 'dev') B.innerHTML = simpleTable(dCols, Dv, { maxH: 600, empty: 'No Android device file.' });
+  else if (GOV.tab === 'corr') B.innerHTML = simpleTable(cCols, corr, { maxH: 600, empty: A.length < 2 ? 'Correlation needs two or more accounts.' : 'The accounts share no phone, e-mail, device, IP or creation time.' });
+  else if (GOV.tab === 'chg') B.innerHTML = simpleTable(chCols, w.changes || [], { maxH: 600, empty: 'No change-history file.' });
+  else if (GOV.tab === 'tk') { const H = gCaseHits(); const ct = (w.contacts || []).map(x => Object.assign(x, { hit: x.phones.filter(p => H.cdrN.has(p) || H.kyc.has(p) || H.caf.has(p)) })).sort((a, b) => b.hit.length - a.hit.length); const top = Array.from(countBy(w.mail || [], m => (gEmails(m.from)[0] || m.from))).sort((a, b) => b[1] - a[1]).slice(0, 50);
+    B.innerHTML = `<div class="grid g2"><div><h3 style="margin-top:0">Contacts (${nfmt(ct.length)})</h3>${simpleTable([{ label: 'Name', k: 'name' }, { label: 'Phones', get: x => x.phones.join(', ') }, { label: 'E-mails', get: x => x.emails.join(', ') }, { label: 'In this case', html: x => x.hit.length ? badge(x.hit.join(', '), 'red') : '', x: x => x.hit.join(', ') }], ct.slice(0, 3000), { maxH: 460, empty: 'No contacts file (.vcf).' })}</div><div><h3 style="margin-top:0">Mail — most frequent senders (${nfmt((w.mail || []).length)} messages, headers only)</h3>${simpleTable([{ label: 'Sender', get: x => x[0] }, { label: 'Messages', num: 1, get: x => x[1] }], top, { maxH: 460, empty: 'No mail file (.mbox).' })}</div></div>`; }
+  else B.innerHTML = simpleTable([{ label: 'File', k: 'name' }, { label: 'Read as', k: 'kind' }, { label: 'Account', k: 'acct' }, { label: 'Added', k: 'at' }], w.files, { maxH: 600 });
+  $('#gX', el).onclick = () => xlsxBook('Google_data', [{ name: 'Leads', cols: lCols, rows: leads }, { name: 'IP activity (IST)', cols: ipCols, rows: IPs }, { name: 'IP summary', cols: sCols, rows: sumRows }, { name: 'Devices', cols: dCols, rows: Dv }, { name: 'Correlation', cols: cCols, rows: corr }, { name: 'Changes', cols: chCols, rows: w.changes || [] }, { name: 'Accounts', cols: [{ label: 'Account', get: a => a.email || a.id }, { label: 'Name', k: 'name' }, { label: 'Created (IST)', get: a => a.created ? fmtDT(a.created) : '' }, { label: 'Creation IP', k: 'tosIp' }, { label: 'Recovery e-mail', k: 'recoveryEmail' }, { label: 'Phones', get: a => (a.phones || []).map(p => p.num + ' (' + p.kind + ')').join(', ') }, { label: 'Alternate e-mails', get: a => (a.altEmails || []).join(', ') }, { label: 'Files', get: a => (a.files || []).join(', ') }], rows: A }]);
+};

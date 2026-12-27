@@ -140,14 +140,12 @@ VIEWS.geo = async el => {
     $('#aGo', body).onclick = search; $('#aQ', body).onkeydown = e => { if (e.key === 'Enter') search(); };
   } else {
     const pts = atms.filter(a => a.info && a.info.lat != null);
-    const tilesOn = !!S.prefs.mapTiles;
     body.innerHTML = `<div class="card"><div class="row sb" style="margin-bottom:8px"><span class="small">${pts.length} ATM location(s) with coordinates${atms.length - pts.length ? ` · ${atms.length - pts.length} without coordinates (use the ⌖ Map links in the ATM tab)` : ''}</span>
-      <label class="row small"><input type="checkbox" id="gTiles" ${tilesOn ? 'checked' : ''}> Show street map (loads map pictures from OpenStreetMap — only the map area is requested, no case data)</label></div>
-      <div id="gMap" class="geo-map"></div></div>`;
-    $('#gTiles', body).onchange = async e => { S.prefs.mapTiles = e.target.checked; await savePrefs(); go('geo'); };
+      <span class="small dim">Map picture: choose in the box on the map (street, satellite, light, dark or offline grid)</span></div>
+      <div class="geo-note"></div><div id="gMap" class="geo-map"></div></div>`;
     if (typeof L === 'undefined') { $('#gMap', body).innerHTML = emptyState('Map library not loaded.'); return; }
     if (GEO_MAP) { try { GEO_MAP.remove(); } catch {} GEO_MAP = null; }
-    const map = GEO_MAP = geoBaseMap($('#gMap', body), tilesOn);
+    const map = GEO_MAP = geoBaseMap($('#gMap', body));
     const mx = maxOf(1, pts.map(p => p.amount)); const b = [];
     for (const p of pts) {
       const r = 6 + 16 * Math.sqrt(p.amount / mx); const ll = [p.info.lat, p.info.lon]; b.push(ll);
@@ -160,16 +158,9 @@ VIEWS.geo = async el => {
 };
 
 /* Shared India base map: OpenStreetMap tiles when the officer allows it, otherwise an offline lat/long grid with reference cities. */
-function geoBaseMap(host, tilesOn) {
+function geoBaseMap(host) {
   const map = L.map(host, { zoomControl: true, attributionControl: true, preferCanvas: true }).setView([22.5, 80], 5);
-  if (tilesOn) L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, attribution: '© OpenStreetMap contributors' }).addTo(map);
-  else {
-    for (let la = 6; la <= 38; la += 2) L.polyline([[la, 66], [la, 98]], { color: '#1d3a5c', weight: 1, interactive: false }).addTo(map);
-    for (let lo = 66; lo <= 98; lo += 2) L.polyline([[6, lo], [38, lo]], { color: '#1d3a5c', weight: 1, interactive: false }).addTo(map);
-    for (const [n, la, lo] of [['Delhi', 28.61, 77.21], ['Mumbai', 19.08, 72.88], ['Kolkata', 22.57, 88.36], ['Chennai', 13.08, 80.27], ['Bengaluru', 12.97, 77.59], ['Hyderabad', 17.39, 78.49], ['Kochi', 9.93, 76.27], ['Patna', 25.59, 85.14], ['Jaipur', 26.91, 75.79], ['Lucknow', 26.85, 80.95], ['Ranchi', 23.34, 85.31], ['Guwahati', 26.14, 91.74], ['Ahmedabad', 23.02, 72.57]])
-      L.circleMarker([la, lo], { radius: 3, color: '#5f7599', fillColor: '#5f7599', fillOpacity: 1, weight: 1, interactive: false }).addTo(map).bindTooltip(n, { permanent: true, direction: 'right', className: 'geo-city', offset: [4, 0] });
-  }
-  return map;
+  MAPT.attach(map, { note: host.parentElement && host.parentElement.querySelector('.geo-note') }); return map;
 }
 const kmBetween = (a, b) => { const R = 6371, r = x => x * Math.PI / 180; const dLa = r(b.lat - a.lat), dLo = r(b.lon - a.lon); const h = Math.sin(dLa / 2) ** 2 + Math.cos(r(a.lat)) * Math.cos(r(b.lat)) * Math.sin(dLo / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(h)); };
 /* NCRP trail accounts placed by the IFSC of their branch (PIN / district centroid — approximate). */

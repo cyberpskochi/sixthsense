@@ -258,16 +258,14 @@ VIEWS.ncrp = async el => {
       $$('[data-tl]', host).forEach(b => b.onclick = () => { NCRPF.tl = +b.dataset.tl; drawTab(); }); let tq; $('#nTq', host).oninput = () => { clearTimeout(tq); tq = setTimeout(draw, 300); }; draw();
     } else if (NCRPF.tab === 'map') {
       const pts = ncrpGeoPoints(m); const cl = ncrpGeoClusters(m); const noLoc = all.filter(n => !n.exit && !n.unknown && n.id !== 'VICTIM' && !pts.some(p => p.n === n));
-      const tilesOn = !!S.prefs.mapTiles;
       host.innerHTML = `<div class="row sb" style="flex-wrap:wrap;gap:8px;margin-bottom:8px"><div class="legend">${uniq(pts.map(p => p.n.layer)).sort((a, b) => a - b).map(l => `<span><i style="background:${nlc(l)}"></i>${l === 0 ? 'Complainant' : 'Layer ' + l}</span>`).join('')}<span><i style="background:none;border:2px dashed #ff6e40"></i>2+ accounts within 10 km</span></div>
-        <label class="row small"><input type="checkbox" id="ncTiles" ${tilesOn ? 'checked' : ''}> Street map (OpenStreetMap tiles — only the map area is requested, no case data)</label></div>
-        <div id="ncMap" class="geo-map"></div>
+        <span class="small dim">Map picture: choose in the box on the map</span></div>
+        <div class="geo-note"></div><div id="ncMap" class="geo-map"></div>
         <div class="small dim" style="margin-top:6px">${pts.length} account(s) placed by the IFSC of their branch — position is approximate (branch PIN-code or district centre), not the account holder’s address.${noLoc.length ? ` ${noLoc.length} account(s) without a usable IFSC / location are not on the map.` : ''}</div>
         <h4 style="margin-top:14px">Accounts within 10 km of each other ${cl.length ? badge(cl.length + ' lead(s)', 'amber') : ''}</h4>
         ${simpleTable([{ label: 'Area', html: g => `<b>${esc(g.place || '—')}</b><div class="small dim">${esc(g.state)}</div>` , x: g => g.place }, { label: 'Accounts', html: g => g.pts.map(p => `<span class="mono">${esc(p.n.id)}</span> <span class="small" style="color:${nlc(p.n.layer)}">L${p.n.layer}</span> <span class="small dim">${esc(p.n.bank || '')}</span>`).join('<br>'), x: g => g.pts.map(p => p.n.id + ' (L' + p.n.layer + ')').join(', ') }, { label: 'Layers', get: g => g.layers.map(l => 'L' + l).join(', ') }, { label: 'Spread', get: g => g.maxKm + ' km' }, { label: 'Received', html: g => inr(g.amt), num: 1 }, { label: 'On hold', html: g => g.hold ? inr(g.hold) : '', num: 1 }], cl, { maxH: 320, empty: 'No two trail accounts have branches within 10 km of each other.' })}`;
-      $('#ncTiles', host).onchange = async e => { S.prefs.mapTiles = e.target.checked; await savePrefs(); drawTab(); };
       if (typeof L === 'undefined') { $('#ncMap', host).innerHTML = emptyState('Map library not loaded.'); return; }
-      if (window.NC_MAP) { try { NC_MAP.remove(); } catch { } } const map = window.NC_MAP = geoBaseMap($('#ncMap', host), tilesOn); const b = [];
+      if (window.NC_MAP) { try { NC_MAP.remove(); } catch { } } const map = window.NC_MAP = geoBaseMap($('#ncMap', host)); const b = [];
       const mx = maxOf(1, pts.map(p => p.n.in || 0));
       for (const g of cl) L.circle([g.lat, g.lon], { radius: Math.max(10000, g.maxKm * 500 + 6000), color: '#ff6e40', weight: 2, dashArray: '6 6', fill: true, fillOpacity: 0.06 }).addTo(map).bindTooltip(`${g.pts.length} accounts within 10 km · ${esc(g.place)}`);
       const jit = new Map();
