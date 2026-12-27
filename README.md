@@ -5,9 +5,10 @@ UPI app statements (Google Pay, PhonePe, Paytm), multi-layer money trail (compla
 NCRP trail with every Sec. 94 / 106 BNSS notice (bank, freeze, ATM, cheque, POS, UPI / wallet, telecom, ISP, other),
 CDR Analyzer in seven sections (key findings, live map with scene check, journey map with time slider and HTML copy,
 common routes, stay and night stay, same place, call then met, incident timeline, silent gaps, roaming, handsets,
-link graph, time gap A-B-C, call chains and delay, bank SMS with calls, search with source rows, Malayalam / English report), bank login IP → IPDR → subscriber correlation, WhatsApp chat viewer, leads and reports.
+link graph, time gap A-B-C, call chains and delay, bank SMS with calls, search with source rows, Malayalam / English report;
+Jio, Airtel, Vi and BSNL layouts; OpenCellID estimates), CDR Quick (CDR analysis without a case, like the NCRP Trail), bank login IP → IPDR → subscriber correlation, WhatsApp chat viewer, leads and reports.
 
-Version 2.2.0 — six main tabs with drop-downs (Case · Money Trail · Phone & Location · Intelligence · Letters & Reports · Tools),
+Version 2.3.0 — CDR Quick, a top search that covers the NCRP trail and CDRs (with a phone search button); six main tabs with drop-downs (Case · Money Trail · Phone & Location · Intelligence · Letters & Reports · Tools),
 and an Android app: `android/` is a Trusted Web Activity that opens this site full screen. GitHub Actions
 (`.github/workflows/android.yml`) builds and signs `SIXTH-SENSE.apk` and puts it on the Releases page; the signing key
 lives only in the repository secrets. `web/` holds the install files (manifest, service worker, icons).

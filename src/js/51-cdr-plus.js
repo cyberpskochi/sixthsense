@@ -228,7 +228,7 @@ function cpReportModel(X) {
       top: ct.slice(0, 10), night: night.slice(0, 5), day: day.slice(0, 5), H, gaps, longest: gaps.slice().sort((a, b) => b.d - a.d)[0], R, V, Ch, nightPct: Math.round(Y.rows.filter(r => cdaNight(cdaHr(r.ts))).length * 100 / Y.rows.length) });
   }
   const tel = tg.length > 1 || uniq(c.telecom.cdr.map(r => r.target)).length > 1 ? T() : null;
-  return { case: { crime: m.crimeNo || m.id, ps: m.ps || 'Cyber Crime Police Station, Kochi City', io: m.io || '' }, nums: tg, per, tel: tel ? { direct: tel.direct.filter(x => tg.includes(x.a) || tg.includes(x.b)), common: tel.common.filter(x => x.targets.some(t => tg.includes(t))).slice(0, 15), coloc: tel.colocPairs.filter(x => tg.includes(x.a) || tg.includes(x.b)).slice(0, 15), imei: tel.sharedImei } : null, at: Date.now() };
+  return { case: { crime: m.crimeNo || (m.mode ? '__________' : m.id), ps: m.ps || 'Cyber Crime Police Station, Kochi City', io: m.io || '' }, nums: tg, per, tel: tel ? { direct: tel.direct.filter(x => tg.includes(x.a) || tg.includes(x.b)), common: tel.common.filter(x => x.targets.some(t => tg.includes(t))).slice(0, 15), coloc: tel.colocPairs.filter(x => tg.includes(x.a) || tg.includes(x.b)).slice(0, 15), imei: tel.sharedImei } : null, at: Date.now() };
 }
 const cpD = ts => fmtDate(ts), cpDT = ts => fmtDT(ts);
 /* report text, sentence by sentence; every block has an English and a Malayalam form */

@@ -1,6 +1,29 @@
-SIXTH SENSE - UPDATE v2.2.1   (step by step)
+SIXTH SENSE - UPDATE v2.3.0   (step by step)
 =============================================
-What is new in v2.2.1 - BSNL CDRs and free tower positions
+What is new in v2.3.0 - CDR analysis without a case, and the top search bar
+  - CDR Quick (no case): like the NCRP Trail, CDRs can now be analysed without making a case first.
+    Start -> CDR Quick (or Phone & Location -> CDR Quick (no case)), drop one or more CDR files (Jio,
+    Airtel, Vi, BSNL - Excel, CSV or PDF). The CDR Analyzer opens straight away with all seven sections,
+    the map, the journey map and the report. Crime No. and a name / note are optional; they can be typed
+    later and appear in the report. Numbers get names only from the subscriber details (SDR), nothing is
+    labelled "Suspect" by itself.
+  - The menu shows only the CDR pages while a CDR analysis is open; the phone bottom bar has Analyzer,
+    Upload, Map and Report. "New CDR analysis" starts a fresh one; "Make it a full case" turns it into a
+    normal case with all the money-trail pages. CDR analyses are listed with the cases as "CDR ANALYSIS"
+    and are kept encrypted like every case.
+  - Top search bar fixed. It now:
+      searches the NCRP trail too (account number or its last digits, UTR, acknowledgement no., bank,
+      IFSC, ATM ID, amount such as 49,999 or 2500.00), with the account's layer, money in and hold;
+      searches CDRs by number, B-party name (from SDR), IMEI / IMSI, cell ID and tower address, with
+      "Show all in the CDR Analyzer" that opens Search & filter with the records;
+      works in a case, an NCRP trail and a CDR analysis; with nothing open it says what to open first
+      (before, it was greyed out and did nothing);
+      never stops on an incomplete record, and has a clickable search button (the magnifier).
+    On phones and tablets the bar was hidden - there is now a magnifier button at the top that opens a
+    search box.
+  - Also fixed: typing the petitioner name / Crime No. on the NCRP Trail page no longer blanks the page.
+
+What came in v2.2.1 - BSNL CDRs and free tower positions
   - BSNL CDRs are read in both common layouts: the standard layout (Target No, Call Type, TOC, First CGI,
     "First CGI Lat/Long" ...) and the older switch layout (CALLING_NUMBER / CALLED_NUMBER, MOC / MTC /
     SMSMO / SMSMT, dates like 05-NOV-26, times like 93512, joined cell IDs like 404720120112345).
@@ -16,7 +39,7 @@ What is new in v2.2.1 - BSNL CDRs and free tower positions
   - When a tower list arrives later, rows that were placed earlier from an estimate get the new position
     and the tower name.
 
-This update includes everything of v2.0, v2.1 (the phone app) and v2.2. If you have not uploaded v2.1.0 yet, just
+This update includes everything of v2.0, v2.1 (the phone app), v2.2 and v2.2.1. If you have not uploaded v2.1.0 yet, just
 upload this one, then do Parts C, D and E below for the Android app.
 
 What came in v2.2.0 - the CDR Analyzer now has every feature of the desktop CDR Link Analyzer
@@ -48,20 +71,20 @@ What came in v2.2.0 - the CDR Analyzer now has every feature of the desktop CDR 
 
 PART A - the website (GitHub)
   Which files to upload (everything else in your repository stays as it is):
-  - the folder  src            (62 files - two new: js/55-cdr-geo.js and js/56-cdr-links.js)
+  - the folder  src            (62 files - no new files in v2.3.0; changed: store, menu, start page, search)
   - the folder  web            (app files - same as v2.1.0)
   - the folder  android        (Android app project - same as v2.1.0)
   - the folder  data           (tac.bin and smshdr.bin; your other data files are not touched)
   - the folder  backend        (Code.gs - same as v2.0.1)
-  - build.py (changed: allows the satellite and dark map pictures), UPDATE_STEPS.txt, README.md
+  - build.py (same as v2.2.0), UPDATE_STEPS.txt, README.md
   - the two workflow files     .github/workflows/pages.yml and .github/workflows/android.yml
                                (only if you have not added them with v2.1.0 - see step 5)
 
-  1. Unzip SIXTH-SENSE-v2.2.1-UPDATE.zip on your computer. Open the folder "sixthsense-main" inside.
+  1. Unzip SIXTH-SENSE-v2.3.0-UPDATE.zip on your computer. Open the folder "sixthsense-main" inside.
   2. Open  https://github.com/cyberpskochi/sixthsense/upload/main
   3. Drag in: the "src", "web", "android", "data" and "backend" folders, "build.py", "UPDATE_STEPS.txt",
      "README.md". Wait until all files show as uploaded.
-  4. In "Commit changes" write:  Update v2.2.1 - BSNL and OpenCellID
+  4. In "Commit changes" write:  Update v2.3.0 - CDR Quick and search fix
      -> "Commit directly to the main branch" -> Commit changes.
   5. Only if you did not do v2.1.0 yet (the folder name starts with a dot, so do these by hand):
      a) Open https://github.com/cyberpskochi/sixthsense/blob/main/.github/workflows/pages.yml
@@ -74,9 +97,10 @@ PART A - the website (GitHub)
   6. Open the "Actions" tab. Wait for the green tick of "Build and deploy SIXTH SENSE to GitHub Pages"
      (1-3 minutes). If it is red, open it, copy the error text and send it to me.
   7. Open https://cyberpskochi.github.io/sixthsense/ and press Ctrl+F5. The bottom line of every page
-     shows "SIXTH SENSE v2.2.1". Phone & Location -> CDR Analyzer shows the seven sections.
+     shows "SIXTH SENSE v2.3.0". The Start menu shows "CDR Quick". Type a mobile or account number in
+     the top search bar and press Enter - a results window opens.
 
-PART B - the access server (Google Apps Script)  - ONLY if you did not do it with v2.0.1 (nothing new in v2.2.0)
+PART B - the access server (Google Apps Script)  - ONLY if you did not do it with v2.0.1 (nothing new in v2.3.0)
   1. Open https://script.google.com with the main admin Google account and open the SIXTH SENSE access
      server project.
   2. Open the file Code.gs, select everything (Ctrl+A) and delete it. Open backend/Code.gs from the zip in
@@ -86,7 +110,7 @@ PART B - the access server (Google Apps Script)  - ONLY if you did not do it wit
      Version: "New version" -> Deploy. Keep "Execute as: Me" and "Who has access: Anyone".
      IMPORTANT: edit the existing deployment, so the web address stays the same.
 
-PART C - build the Android app (only if you did not do it with v2.1.0; v2.2.0 needs no new app)
+PART C - build the Android app (only if you did not do it with v2.1.0; v2.3.0 needs no new app)
   You received a separate file:  SIXTH-SENSE-APP-SIGNING-KEY-SECRET.txt   (it is NOT in this zip)
   The key in it signs the app. Android accepts later updates only when they are signed with the same key.
 

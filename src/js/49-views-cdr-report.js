@@ -258,7 +258,7 @@ function cdaExport(X) {
 /* ---------- view ---------- */
 VIEWS.cdrsum = async el => {
   const c = S.cur; const tel = T();
-  if (!c.telecom.cdr.length) { el.innerHTML = pageHead('CDR Analysis', 'Call summary, day / night location, IMEI-wise and SMS analysis of every uploaded CDR.') + emptyState('Upload a CDR first.', `<button class="btn-p" id="toCdr">⇪ Upload CDR</button>`); $('#toCdr', el).onclick = () => go('up_cdr'); return; }
+  if (!c.telecom.cdr.length) { el.innerHTML = pageHead('CDR Analysis', 'Call summary, day / night location, IMEI-wise and SMS analysis of every uploaded CDR.') + emptyState('Upload a CDR first.', `<button class="btn-p" id="toCdr">⇪ Upload CDR</button>`); $('#toCdr', el).onclick = () => go(isQuickCdr(c) ? 'cdrstart' : 'up_cdr'); return; }
   if (CDA.num !== '*' && !tel.byTarget.has(CDA.num)) CDA.num = tel.targets[0].num;
   if (CDA.tab === 'loc') { try { await GEO.ready(); } catch { } }
   if (['imei', 'links', 'report', 'comb', 'find'].includes(CDA.tab)) { try { await TACDB.load(); } catch { } } else TACDB.load();
