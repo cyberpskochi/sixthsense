@@ -8,7 +8,7 @@ common routes, stay and night stay, same place, call then met, incident timeline
 link graph, time gap A-B-C, call chains and delay, bank SMS with calls, search with source rows, Malayalam / English report;
 Jio, Airtel, Vi and BSNL layouts; OpenCellID estimates), CDR Quick (CDR analysis without a case, like the NCRP Trail), CAF analysis, Google / Gmail data, e-mail header and APK analyzers, number checks, CDR / CAF / IP request proforma with ISP-wise IP Excel, station Word templates for every letter, bank login IP → IPDR → subscriber correlation, WhatsApp chat viewer, leads and reports.
 
-Version 2.4.0 — maps with free OpenStreetMap / Esri pictures and fall-back servers, request proforma, templates, CAF, Gmail, APK tools; 2.3.0 — CDR Quick, a top search that covers the NCRP trail and CDRs (with a phone search button); six main tabs with drop-downs (Case · Money Trail · Phone & Location · Intelligence · Letters & Reports · Tools),
+Version 2.4.1 — ready-made Android app (SIXTH-SENSE.apk), Sixth Sense logo icons, phone screen fixes; 2.4.0 — maps with free OpenStreetMap / Esri pictures and fall-back servers, request proforma, templates, CAF, Gmail, APK tools; 2.3.0 — CDR Quick, a top search that covers the NCRP trail and CDRs (with a phone search button); six main tabs with drop-downs (Case · Money Trail · Phone & Location · Intelligence · Letters & Reports · Tools),
 and an Android app: `android/` is a Trusted Web Activity that opens this site full screen. GitHub Actions
 (`.github/workflows/android.yml`) builds and signs `SIXTH-SENSE.apk` and puts it on the Releases page; the signing key
 lives only in the repository secrets. `web/` holds the install files (manifest, service worker, icons).
