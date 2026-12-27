@@ -52,14 +52,17 @@ def build(client_id='__GOOGLE_CLIENT_ID__', out='dist/CFITS.html'):
     csp = ("default-src 'none'; "
            f"script-src 'sha256-{h}' https://cdn.jsdelivr.net https://accounts.google.com/gsi/client 'wasm-unsafe-eval'; "
            "style-src 'unsafe-inline' https://accounts.google.com/gsi/style https://fonts.googleapis.com; "
-           "img-src data: blob: https://*.googleusercontent.com https://*.gstatic.com https://tile.openstreetmap.org; "
+           "img-src 'self' data: blob: https://*.googleusercontent.com https://*.gstatic.com https://tile.openstreetmap.org https://server.arcgisonline.com https://*.basemaps.cartocdn.com; "
            "connect-src 'self' https://www.googleapis.com https://oauth2.googleapis.com https://accounts.google.com https://cdn.jsdelivr.net https://script.google.com https://script.googleusercontent.com https://api.ipify.org https://ifsc.razorpay.com https://ipwho.is https://rdap.apnic.net blob: data:; "
-           "frame-src https://accounts.google.com; worker-src blob:; media-src blob:; font-src data: https://fonts.gstatic.com; "
+           "frame-src https://accounts.google.com; worker-src blob: 'self'; media-src blob:; manifest-src 'self'; font-src data: https://fonts.gstatic.com; "
            "form-action 'none'; base-uri 'none'; object-src 'none'")
     html = (SRC / 'shell.html').read_text()
     html = html.replace('__CSS__', css).replace('__LIBS__', tags).replace('__CSP__', csp)
     html = html.replace('<script>\n__JS__\n</script>', '<script>' + inline + '</script>')
     p = ROOT / out; p.parent.mkdir(exist_ok=True); p.write_text(html)
+    # app files (manifest, service worker, icons) sit next to the page so the site can be installed as an app
+    import shutil
+    if (ROOT / 'web').is_dir(): shutil.copytree(ROOT / 'web', p.parent, dirs_exist_ok=True)
     print(f'built {p} {p.stat().st_size/1024:.0f} KB, {len(js_files)} modules')
 
 if __name__ == '__main__':

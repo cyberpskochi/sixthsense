@@ -95,14 +95,15 @@ const FIELDS = {
   cdr: {
     label: 'CDR (call detail record)', required: [['bParty']],
     f: {
-      target: ['targetno', 'target', 'targetnumber', 'msisdn', 'subscriberno'], aParty: ['aparty', 'callingno', 'callingnumber', 'anumber', 'callingparty', 'source', 'caller', 'calling'],
-      bParty: ['bparty', 'calledno', 'callednumber', 'bnumber', 'calledparty', 'destination', 'otherparty', 'bpartyno', 'called', 'othernumber', 'b'],
-      date: ['date', 'calldate', 'startdate', 'calldatetime', 'datetime', 'callstartdate'], time: ['time', 'calltime', 'starttime', 'callstarttime'],
-      duration: ['duration', 'callduration', 'dur', 'durationsec', 'durationinsec', 'callduration(sec)'], callType: ['calltype', 'type', 'callcategory', 'usagetype', 'eventtype', 'servicetype', 'direction', 'callstatus'],
-      cellId: ['firstcellid', 'cellid', 'firstcgi', 'cgi', 'cellglobalid', 'startcellid', 'firstcellglobalid', 'celltowerid', 'firstcell'], lastCell: ['lastcellid', 'lastcgi', 'endcellid'],
-      lac: ['lac', 'firstlac', 'locationareacode'], imei: ['imei', 'imeino'], imsi: ['imsi', 'imsino'], roaming: ['roaming', 'roamingcircle', 'circle', 'roamnw'],
+      target: ['targetno', 'target', 'targetnumber', 'msisdn', 'subscriberno', 'targetmsisdn', 'targetmobileno'], aParty: ['aparty', 'callingno', 'callingnumber', 'anumber', 'callingparty', 'source', 'caller', 'calling', 'apartyno', 'apartynumber', 'callingpartynumber', 'originatingnumber', 'originatingno', 'callingmsisdn'],
+      bParty: ['bparty', 'calledno', 'callednumber', 'bnumber', 'calledparty', 'destination', 'otherparty', 'bpartyno', 'called', 'othernumber', 'b', 'bpartynumber', 'calledpartynumber', 'terminatingnumber', 'terminatingno', 'calledmsisdn', 'dialednumber', 'dialledno'],
+      date: ['date', 'calldate', 'startdate', 'calldatetime', 'datetime', 'callstartdate', 'cdrdate', 'answerdate', 'callstartdatetime', 'starttimestamp', 'eventdate'], time: ['time', 'calltime', 'starttime', 'callstarttime', 'answertime', 'calltimehhmmss', 'eventtime'],
+      duration: ['duration', 'callduration', 'dur', 'durs', 'dursec', 'dursecs', 'durinsec', 'durationsec', 'durationsecs', 'durations', 'durationinsec', 'durationseconds', 'calldurationsec', 'calldurationsecs', 'calldurations', 'usage', 'chargeableduration'], callType: ['calltype', 'type', 'callcategory', 'usagetype', 'eventtype', 'servicetype', 'direction', 'callstatus'],
+      cellId: ['firstcellid', 'cellid', 'firstcgi', 'cgi', 'cellglobalid', 'startcellid', 'firstcellglobalid', 'celltowerid', 'firstcell', 'firstcellglobalidentity', 'cellglobalidentity', 'originatingcellid', 'cellidfirst', 'startcgi', 'firstcgiid', 'cgifirst'], lastCell: ['lastcellid', 'lastcgi', 'endcellid', 'lastcellglobalidentity', 'cellidlast', 'endcgi', 'terminatingcellid', 'cgilast'],
+      lac: ['lac', 'firstlac', 'locationareacode'], imei: ['imei', 'imeino', 'imeinumber', 'firstimei'], imsi: ['imsi', 'imsino', 'imsinumber'], roaming: ['roaming', 'roamingcircle', 'circle', 'roamnw'],
       operator: ['operator', 'tsp', 'serviceprovider', 'network'], address: ['firstcelladdress', 'celladdress', 'address', 'siteaddress', 'towerlocation', 'location', 'firstcellsiteaddress'],
-      lat: ['latitude', 'lat', 'firstcelllat'], lon: ['longitude', 'long', 'lon', 'lng', 'firstcelllong'],
+      lat: ['latitude', 'lat', 'firstcelllat', 'firstcelllatitude', 'firstcgilatitude'], lon: ['longitude', 'long', 'lon', 'lng', 'firstcelllong', 'firstcelllongitude', 'firstcgilongitude'],
+      latlon: ['firstcgilatlong', 'firstcgilatlon', 'firstcelllatlong', 'firstcelllatlon', 'latlong', 'latlon', 'firstlatlong', 'cgilatlong', 'latitudelongitude', 'firstcgilatitudelongitude', 'cellsitelatlong'], lastLatlon: ['lastcgilatlong', 'lastcgilatlon', 'lastcelllatlong', 'lastlatlong'], toc: ['toc', 'typeofcall', 'typeofconnection', 'teleservice', 'calltypetoc'],
       lrn: ['lrn', 'lrnno', 'lrnnumber', 'lrnbparty', 'lrncalledno', 'lrnofbparty'], bCircle: ['bpartycircle', 'calledcircle', 'othercircle', 'translationoflrn', 'lrntranslation', 'bpartycirclename'], fwd: ['callforwardingno', 'callforwarding', 'forwardedno', 'forwardednumber', 'cfno', 'divertedno', 'callforwardno', 'redirectingno', 'redirectednumber', 'callforwardnumber']
     }
   },

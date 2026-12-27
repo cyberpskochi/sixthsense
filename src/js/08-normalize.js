@@ -158,9 +158,13 @@ function normCdr(grid, hdr, opts) {
     else if (tgt && a === tgt) { other = b; dir = 'OUT'; } else if (tgt && b === tgt) { other = a; dir = 'IN'; }
     else { other = b; dir = '?'; if (!tgt) tgt = a; }
     if (/IN|MTC|INCOMING|TERM/.test(ct) && !/OUT/.test(ct)) dir = 'IN'; else if (/OUT|MOC|OUTGOING|ORIG/.test(ct)) dir = 'OUT';
-    const kind = /SMS|SMT|SMO/.test(ct) ? 'SMS' : /GPRS|DATA|PDP|INTERNET/.test(ct) ? 'DATA' : 'CALL';
+    const tc = (ct + ' ' + String(cellText(get(row, 'toc'))).toUpperCase()); const kind = /SMS|SMT|SMO/.test(tc) ? 'SMS' : /GPRS|DATA|PDP|INTERNET/.test(tc) ? 'DATA' : 'CALL';
+    let la = parseCoord(cellText(get(row, 'lat'))), lo = parseCoord(cellText(get(row, 'lon'))); // v2.2.1: DMS and the combined "First CGI Lat/Long" column
+    if (la == null || lo == null) { const p2 = parseLatLon(cellText(get(row, 'latlon'))) || (!cellText(get(row, 'cellId')) ? parseLatLon(cellText(get(row, 'lastLatlon'))) : null); if (p2) { la = p2[0]; lo = p2[1]; } }
+    if (!(la > 6 && la < 38 && lo > 67 && lo < 98)) { la = null; lo = null; }
+    const cellV = cellText(get(row, 'cellId')).replace(/\s/g, ''), opV = cellText(get(row, 'operator')) || CELLDB.opFromName(opts.fileName) || CELLDB.opFromPlmn(cellV);
     const dur = parseInt(String(cellText(get(row, 'duration'))).replace(/[^\d:]/g, '').split(':').reduce((s, x) => s * 60 + (+x || 0), 0)) || 0;
-    out.push({ target: tgt, other, dir, kind, ts: d.ts + (opts.tzShiftMin || 0) * 60000, hasTime: d.hasTime, dur, cell: cellText(get(row, 'cellId')).replace(/\s/g, ''), lastCell: cellText(get(row, 'lastCell')).replace(/\s/g, ''), lac: cellText(get(row, 'lac')), imei: cellText(get(row, 'imei')).replace(/\D/g, ''), imsi: cellText(get(row, 'imsi')).replace(/\D/g, ''), roam: cellText(get(row, 'roaming')), op: cellText(get(row, 'operator')), addr: cellText(get(row, 'address')).slice(0, 160), lat: parseFloat(cellText(get(row, 'lat'))) || null, lon: parseFloat(cellText(get(row, 'lon'))) || null, ...cdrExtra(row, get, ct), src: { file: opts.fileName, sheet: grid.sheet, page: ref.page || null, row: ref.row } });
+    out.push({ target: tgt, other, dir, kind, ts: d.ts + (opts.tzShiftMin || 0) * 60000, hasTime: d.hasTime, dur, cell: cellV, lastCell: cellText(get(row, 'lastCell')).replace(/\s/g, ''), lac: cellText(get(row, 'lac')), imei: cellText(get(row, 'imei')).replace(/\D/g, ''), imsi: cellText(get(row, 'imsi')).replace(/\D/g, ''), roam: cellText(get(row, 'roaming')), op: opV, addr: cellText(get(row, 'address')).slice(0, 160), lat: la, lon: lo, ...cdrExtra(row, get, ct), src: { file: opts.fileName, sheet: grid.sheet, page: ref.page || null, row: ref.row } });
   }
   let sdr = null; try { sdr = (typeof cdrSdr === 'function') ? cdrSdr(grid, hdr) : null; } catch { }
   if (sdr) sdr.src = opts.fileName || '';

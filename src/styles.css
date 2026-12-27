@@ -684,6 +684,8 @@ body .gk .gk-lq:not(.on){background:rgba(8,12,20,.85)!important;color:var(--lc)!
 /* ===================== v2.0 — six main tabs with drop-downs, full-width pages ===================== */
 .layout,.layout.slim{grid-template-columns:minmax(0,1fr)!important;grid-template-rows:62px auto minmax(0,1fr)}
 .side{display:none!important}
+/* fixed rows: the page area keeps row 3 even when the tab bar is hidden (tablets/phones), otherwise it fell into the 0-px row */
+.layout>.top{grid-row:1}.layout>.mtabs{grid-row:2}.layout>.main{grid-row:3;grid-column:1/-1}
 #menuBtn{display:none}
 .mtabs{grid-column:1/-1;position:relative;z-index:30;background:linear-gradient(180deg,rgba(4,16,30,.96),rgba(2,10,20,.92));border-bottom:1px solid var(--line);box-shadow:0 8px 24px rgba(0,0,0,.35);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
 .mt-row{display:flex;align-items:stretch;gap:4px;padding:0 clamp(10px,1.6vw,26px);min-height:50px}
@@ -806,3 +808,65 @@ button.ltv.on{background:linear-gradient(90deg,rgba(0,229,255,.28),rgba(0,229,25
 .kpi{border-left:1px solid var(--line)!important;border-top:2px solid rgba(0,229,255,.28)}
 .kpi .pulse{display:none!important}
 .kpi .v{text-shadow:none!important}
+/* v2.1 phone: bottom bar with the five most-used pages (the ☰ menu has everything else) */
+.bbar{display:none}
+@media (max-width:760px){
+ .bbar{display:grid;grid-template-columns:repeat(5,1fr);position:fixed;left:0;right:0;bottom:0;z-index:35;background:rgba(3,13,26,.98);border-top:1px solid var(--line);padding:4px 4px calc(4px + env(safe-area-inset-bottom))}
+ .bbar button{flex-direction:column;gap:2px;border:none;background:none;color:var(--muted);font-size:11px;letter-spacing:.02em;padding:6px 0;border-radius:10px;box-shadow:none;justify-content:center}
+ .bbar button svg{width:22px;height:22px;color:var(--cyan)}
+ .bbar button.on{color:#fff;background:rgba(0,229,255,.1)}
+ .bbar button:hover:not(:disabled){background:rgba(0,229,255,.08);color:#fff;box-shadow:none}
+ .content{padding-bottom:84px}
+ .mfoot{display:none}
+ .mtabs.open{bottom:64px}
+}
+.pa-qr{width:170px;height:170px;border-radius:10px;background:#fff;padding:6px;display:block}
+.pa-steps p{margin:0 0 8px}
+@media print{.bbar{display:none!important}}
+/* v2.1 phone header: logo + name + icon-only Lock / Sign out, so nothing spills past the screen edge */
+@media (max-width:760px){
+ .layout{overflow-x:clip;max-width:100vw}
+ #toastRoot{left:12px;right:12px;bottom:calc(76px + env(safe-area-inset-bottom));max-width:none}
+ .content{min-width:0}
+ .top{gap:8px;padding:0 10px;position:sticky;top:0;min-height:62px;background:rgba(2,10,20,.97)}
+ .top .tb-bt,.top .avatar,.top .grow,.tb-title small{display:none!important}
+ .tb-title{min-width:0;overflow:hidden}
+ .top #lockBtn{margin-left:auto}
+ .top #lockBtn,.top #outBtn{padding:8px 10px}
+ .tb-name{font-size:16px;letter-spacing:.08em}
+ .top .brand-mark svg{width:34px;height:34px}
+}
+@media (max-width:360px){.tb-name{font-size:14px;letter-spacing:.05em}}
+.pa-grid a.btn{text-decoration:none;display:inline-flex;align-items:center}
+/* v2.2 CDR Analyzer: maps, journey, places, links */
+.cg-bar{padding:12px 16px}
+.cg-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.cg-chips .chip,.cg-bar label.chip{display:inline-flex;align-items:center;gap:6px;cursor:pointer}
+.cg-chips .chip i,.cg-bar label.chip i,.cg-legend i,.cg-step i{display:inline-block;width:10px;height:10px;border-radius:50%;flex:none}
+.cg-chips .chip:not(.on){opacity:.45}
+.cg-mapwrap{margin:12px 0 0;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:#07111e}
+.cg-map,.cg-jv{height:600px;width:100%}
+.cg-map.cg-grid,.cg-map.cg-grid.leaflet-container{background-color:#07111e;background-image:linear-gradient(rgba(120,160,200,.08) 1px,transparent 1px),linear-gradient(90deg,rgba(120,160,200,.08) 1px,transparent 1px);background-size:48px 48px}
+.cg-map .leaflet-popup-content,.cg-jv .leaflet-popup-content{font-size:12.5px;line-height:1.45;color:#111}
+.cg-map .leaflet-popup-content a,.cg-jv .leaflet-popup-content a{color:#0b63c9}
+.cg-legend{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center}
+.cg-legend span{display:inline-flex;align-items:center;gap:6px}
+.cg-split{display:grid;grid-template-columns:minmax(0,3fr) minmax(280px,2fr);gap:12px}
+.cg-step{padding:6px 8px;border-bottom:1px solid var(--line);display:block}
+.cg-step.odd{background:rgba(220,60,61,.12)}
+.cg-step i{margin-right:6px;vertical-align:middle}
+.cg-tl>div{border-left:3px solid var(--c,#338ced);padding:4px 0 6px 10px;margin:0 0 4px}
+.cg-hbar{display:grid;grid-template-columns:150px 1fr 40px;gap:8px;align-items:center;font-size:12.5px;margin:3px 0}
+.cg-hbar>div{background:rgba(255,255,255,.05);border-radius:4px;height:14px;overflow:hidden}
+.cg-hbar i{display:block;height:100%;background:#338ced;border-radius:4px;min-width:2px}
+.cg-f{display:flex;gap:10px;align-items:flex-start;padding:10px 4px;border-bottom:1px solid var(--line)}
+.cg-f:last-child{border-bottom:none}
+.cg-f>i{flex:none;width:10px;height:10px;border-radius:50%;margin-top:6px;background:#5b6b80}
+.cg-f.high>i{background:#dc3c3d}.cg-f.mid>i{background:#d28e05}
+.cg-f>span{flex:1;line-height:1.5}
+.cg-f>span.ml{font-family:'Noto Sans Malayalam','Meera',sans-serif}
+.cg-per{padding:10px 16px;margin-bottom:12px}
+.cg-per.on{border-color:rgba(255,179,0,.55);background:rgba(255,179,0,.06)}
+.cp-tabs{row-gap:10px}
+@media (max-width:900px){.cg-split{grid-template-columns:1fr}.cg-map,.cg-jv{height:440px}}
+@media print{.cg-mapwrap{display:none}}

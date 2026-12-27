@@ -1,0 +1,20 @@
+{
+  "id": "/sixthsense/",
+  "name": "SIXTH SENSE — Cyber Crime PS Kochi City",
+  "short_name": "SIXTH SENSE",
+  "description": "Money trail, notices, CDR and chat analysis for cyber crime investigation — Cyber Crime Police Station, Kochi City.",
+  "start_url": "/sixthsense/?app=1",
+  "scope": "/sixthsense/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#020912",
+  "theme_color": "#020912",
+  "lang": "en-IN",
+  "categories": ["productivity", "utilities"],
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-maskable-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

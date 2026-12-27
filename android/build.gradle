@@ -1,0 +1,4 @@
+// SIXTH SENSE Android app — a Trusted Web Activity that opens https://cyberpskochi.github.io/sixthsense/ full screen.
+plugins {
+    id 'com.android.application' version '8.9.1' apply false
+}

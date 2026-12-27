@@ -1,0 +1,63 @@
+plugins {
+    id 'com.android.application'
+}
+
+// The site the app opens. Change only these lines if the address ever changes (then update assetlinks.json too).
+def SITE_HOST = 'cyberpskochi.github.io'
+def START_URL = 'https://cyberpskochi.github.io/sixthsense/?app=1'
+def VERSION_NAME = System.getenv('SS_VERSION_NAME') ?: '2.1.0'
+def VERSION_CODE = (System.getenv('SS_VERSION_CODE') ?: '210') as Integer
+
+android {
+    namespace 'com.cyberpskochi.sixthsense'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId 'com.cyberpskochi.sixthsense'
+        minSdk 24   // Android 7.0 and newer
+        targetSdk 36
+        versionCode VERSION_CODE
+        versionName VERSION_NAME
+        resValue 'string', 'appName', 'SIXTH SENSE'
+        resValue 'string', 'launcherName', 'SIXTH SENSE'
+        resValue 'string', 'startUrl', START_URL
+        resValue 'string', 'siteHost', SITE_HOST
+        resValue 'string', 'assetStatements', '[{ \\"relation\\": [\\"delegate_permission/common.handle_all_urls\\"], \\"target\\": { \\"namespace\\": \\"web\\", \\"site\\": \\"https://' + SITE_HOST + '\\" } }]'
+        manifestPlaceholders = [siteHost: SITE_HOST]
+    }
+
+    signingConfigs {
+        release {
+            // The signing key comes from GitHub secrets at build time; it is never stored in the repository.
+            def ks = System.getenv('SS_KEYSTORE_FILE')
+            if (ks) {
+                storeFile file(ks)
+                storeType 'pkcs12'
+                storePassword System.getenv('SS_KEYSTORE_PASSWORD')
+                keyAlias 'sixthsense'
+                keyPassword System.getenv('SS_KEYSTORE_PASSWORD')
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.release
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    lint {
+        abortOnError false
+        checkReleaseBuilds false
+    }
+}
+
+dependencies {
+    implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.8.0'
+}

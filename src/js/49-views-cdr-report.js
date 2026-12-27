@@ -29,8 +29,9 @@ function cdaRows(num) {
 }
 function cdaCtx() {
   const c = S.cur; const key = CDA.num + '|' + c.telecom.cdr.length + '|' + c.telecom.sms.length + '|' + CDA.nStart + '|' + CDA.nEnd;
-  if (CDA.cache && CDA.cache.key === key) return CDA.cache;
-  const rows = cdaRows(CDA.num); const X = { key, rows, calls: [], sms: [], data: [], _: {} };
+  if (CDA.cache && CDA.cache.key === key + '|' + (typeof cgPerKey === 'function' ? cgPerKey() : '')) return CDA.cache;
+  let rows = cdaRows(CDA.num); const per = typeof cgPer === 'function' ? cgPer() : null; if (per) rows = rows.filter(r => r.ts >= per[0] && r.ts <= per[1]); // v2.2: crime period
+  const X = { key: key + '|' + (typeof cgPerKey === 'function' ? cgPerKey() : ''), rows, calls: [], sms: [], data: [], _: {} };
   for (const r of rows) (r.kind === 'SMS' ? X.sms : r.kind === 'DATA' ? X.data : X.calls).push(r);
   CDA.cache = X; return X;
 }
@@ -260,15 +261,18 @@ VIEWS.cdrsum = async el => {
   if (!c.telecom.cdr.length) { el.innerHTML = pageHead('CDR Analysis', 'Call summary, day / night location, IMEI-wise and SMS analysis of every uploaded CDR.') + emptyState('Upload a CDR first.', `<button class="btn-p" id="toCdr">⇪ Upload CDR</button>`); $('#toCdr', el).onclick = () => go('up_cdr'); return; }
   if (CDA.num !== '*' && !tel.byTarget.has(CDA.num)) CDA.num = tel.targets[0].num;
   if (CDA.tab === 'loc') { try { await GEO.ready(); } catch { } }
-  if (['imei', 'links', 'report'].includes(CDA.tab)) { try { await TACDB.load(); } catch { } } else TACDB.load();
-  if (['sms', 'svc', 'report'].includes(CDA.tab)) { try { await SMSDB.load(); } catch { } }
+  if (['imei', 'links', 'report', 'comb', 'find'].includes(CDA.tab)) { try { await TACDB.load(); } catch { } } else TACDB.load();
+  if (['map', 'journey', 'routes', 'graph'].includes(CDA.tab) && (typeof L === 'undefined' || typeof cytoscape === 'undefined')) { try { await Libs.load(); } catch { } }
+  if (!CDA_TABS_ALL().some(t => t[0] === CDA.tab)) CDA.tab = 'summary'; if (typeof cgKill === 'function' && !['map', 'journey', 'routes'].includes(CDA.tab)) cgKill();
+  if (['sms', 'svc', 'report', 'bank', 'incident', 'comb'].includes(CDA.tab)) { try { await SMSDB.load(); } catch { } }
   let enr = null; try { await CELLDB.loadSdr(); enr = await CELLDB.autoEnrich(); } catch (e) { console.warn(e); } if (S.view !== 'cdrsum') return;
   const X = cdaCtx();
   const meta = c.telecom.meta || {};
   const tlabel = t => { const m = meta[t.num] || {}; const i = IX.numInfo.get(t.num); return t.num + ' · ' + (m.name || (i && i.links[0] && (i.links[0].label || i.links[0].role)) || 'not linked') + ' · ' + nfmt(t.n) + ' events'; };
-  el.innerHTML = pageHead('CDR Analyzer', 'One CDR or all CDRs together: summary, contacts, location, journey, silent gaps, roaming, handsets, SMS headers, call chains, links between numbers and a Malayalam / English report. Places are cell-site correlation only.', `<button id="cdaX" class="btn-p">⇩ Export all tabs (Excel)</button>`) +
-    `<div class="card" style="padding:12px 16px;margin-bottom:12px"><div class="row"><b>Target</b><select id="cdaTg" style="min-width:340px">${tel.targets.length > 1 ? `<option value="*" ${CDA.num === '*' ? 'selected' : ''}>All numbers — combined (${nfmt(c.telecom.cdr.length)} events)</option>` : ''}${tel.targets.map(t => `<option value="${esc(t.num)}" ${CDA.num === t.num ? 'selected' : ''}>${esc(tlabel(t))}</option>`).join('')}</select><span class="small dim">${esc(cdaT(X.rows[0].ts))} → ${esc(cdaT(X.rows[X.rows.length - 1].ts))}</span></div></div>
-    ${cdaTabsHtml()}<div id="cdaB"></div>`;
+  el.innerHTML = pageHead('CDR Analyzer', 'One CDR or all CDRs together: key findings, map and journey map, routes, stay, same place, call then met, incident timeline, silent gaps, roaming, handsets, link graph, time gaps, bank SMS with calls, search, and a Malayalam / English report. Places are cell-site correlation only — the tower area, not an exact spot.', `<button id="cdaX" class="btn-p">⇩ Export all tabs (Excel)</button>`) +
+    `<div class="card" style="padding:12px 16px;margin-bottom:12px"><div class="row"><b>Target</b><select id="cdaTg" style="min-width:340px">${tel.targets.length > 1 ? `<option value="*" ${CDA.num === '*' ? 'selected' : ''}>All numbers — combined (${nfmt(c.telecom.cdr.length)} events)</option>` : ''}${tel.targets.map(t => `<option value="${esc(t.num)}" ${CDA.num === t.num ? 'selected' : ''}>${esc(tlabel(t))}</option>`).join('')}</select><span class="small dim">${X.rows.length ? esc(cdaT(X.rows[0].ts)) + ' → ' + esc(cdaT(X.rows[X.rows.length - 1].ts)) : 'no record in the chosen period'}</span></div></div>
+    ${cgPerBar(c)}${cdaTabsHtml()}<div id="cdaB"></div>`;
+  cgPerBind(el);
   const B = $('#cdaB', el);
   B.addEventListener('click', e => { const a = e.target.closest('[data-v]'); if (a) go(a.dataset.v); });
   $$('[data-tab]', el).forEach(b => b.onclick = () => { CDA.tab = b.dataset.tab; go('cdrsum'); });
@@ -276,7 +280,8 @@ VIEWS.cdrsum = async el => {
   $('#cdaX', el).onclick = () => { try { cdaExport(X); } catch (e) { console.error(e); toast('Export failed: ' + e.message, 'err'); } };
   const bindNums = () => $$('[data-num]', B).forEach(x => x.onclick = e => { e.preventDefault(); openNumber(x.dataset.num); });
   try {
-    if (CDA_PLUS[CDA.tab]) await CDA_PLUS[CDA.tab](B, X, el);
+    if (!X.rows.length && !['map', 'journey', 'routes', 'stay', 'same', 'ctm', 'incident', 'graph', 'tgap', 'comb', 'pd', 'find', 'set', 'links'].includes(CDA.tab)) B.innerHTML = emptyState('This number has no record in the chosen period. Change the period above or choose “Show all dates”.');
+    else if (CDA_PLUS[CDA.tab]) await CDA_PLUS[CDA.tab](B, X, el);
     else if (CDA.tab === 'summary') { const sd = CDA.num !== '*' ? CELLDB.getSdr(CDA.num) : null; B.innerHTML = (sd ? sdrHtml(sd, 'Subscriber details (SDR) — ' + CDA.num) : '') + cdaSummary(X); }
     else if (CDA.tab === 'contacts') {
       B.innerHTML = cdaContactsHtml(X); const cols = cdaContactCols(X); const all = cdaContacts(X);
@@ -290,7 +295,7 @@ VIEWS.cdrsum = async el => {
     }
     else if (CDA.tab === 'days') { B.innerHTML = cdaDaysHtml(X); const b = $('#cdaDx', B); if (b) b.onclick = () => { const L = cdaDays(X); exportTable('CDR date-wise', [{ label: 'Date', get: x => x.day }, { label: 'Events', get: x => x.n }, { label: 'Calls out', get: x => x.cOut }, { label: 'Calls in', get: x => x.cIn }, { label: 'SMS out', get: x => x.sOut }, { label: 'SMS in', get: x => x.sIn }, { label: 'Talk time (s)', get: x => x.dur }, { label: 'First cell', get: x => x.fCell }, { label: 'Last cell', get: x => x.zCell }], L); }; }
     else if (CDA.tab === 'imei') {
-      B.innerHTML = cdaImeiHtml(X); const I = cdaImei(X);
+      B.innerHTML = cdaImeiHtml(X) + cgImeiCalcHtml(); cgImeiCalcBind(B); const I = cdaImei(X);
       bindRows(B, I.imeis, g => cdaImeiDetail(X, g));
       $('#cdaIx', B).onclick = () => exportTable('CDR IMEI', [{ label: 'IMEI', get: x => x.i15 }, { label: 'TAC', get: x => x.tac }, { label: 'Handset', get: x => x.model }, { label: 'Check digit', get: x => x.check }, { label: 'Events', get: x => x.n }, { label: 'Calls', get: x => x.calls }, { label: 'SMS', get: x => x.sms }, { label: 'IMSIs', get: x => Array.from(x.imsis.keys()).join(', ') }, { label: 'First', get: x => cdaT(x.first) }, { label: 'Last', get: x => cdaT(x.last) }], I.imeis);
       $('#cdaTac', B).onclick = () => { const f = document.createElement('input'); f.type = 'file'; f.accept = '.csv,.xlsx,.xls,.txt'; f.onchange = async () => { const file = f.files[0]; if (!file) return; try { const wb = XLSX.read(await file.arrayBuffer(), { type: 'array' }); const rowsT = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: false, defval: '' }); const h = (rowsT[0] || []).map(x => String(x).toLowerCase().replace(/[^a-z]/g, '')); const ti = h.findIndex(x => x === 'tac'), bi = h.findIndex(x => /brand|make|manufacturer/.test(x)), mi = h.findIndex(x => /model|name/.test(x)); if (ti < 0) { toast('No TAC column found in the first row.', 'err'); return; } const m = new Map(); for (const r of rowsT.slice(1)) { const t = String(r[ti]).replace(/\D/g, '').slice(0, 8); if (t.length === 8) m.set(t, [bi >= 0 ? r[bi] : '', mi >= 0 ? r[mi] : ''].filter(Boolean).join(' ')); } CDA.tac = m; CDA.tacName = file.name; CDA.cache = null; toast('TAC list loaded: ' + nfmt(m.size) + ' entries', 'ok'); go('cdrsum'); } catch (e) { toast('Could not read the TAC list: ' + e.message, 'err'); } }; f.click(); };

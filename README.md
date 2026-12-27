@@ -3,16 +3,20 @@
 Local-first investigation-support web app for Cyber Crime PS, Kochi City: bank-statement parsing (Excel/CSV/PDF/OCR),
 UPI app statements (Google Pay, PhonePe, Paytm), multi-layer money trail (complainant → accused → suspects),
 NCRP trail with every Sec. 94 / 106 BNSS notice (bank, freeze, ATM, cheque, POS, UPI / wallet, telecom, ISP, other),
-CDR Analyzer (journey, silent gaps, roaming and other-state numbers, SMS headers, handsets, call chains, links,
-Malayalam / English report), bank login IP → IPDR → subscriber correlation, WhatsApp chat viewer, leads and reports.
+CDR Analyzer in seven sections (key findings, live map with scene check, journey map with time slider and HTML copy,
+common routes, stay and night stay, same place, call then met, incident timeline, silent gaps, roaming, handsets,
+link graph, time gap A-B-C, call chains and delay, bank SMS with calls, search with source rows, Malayalam / English report), bank login IP → IPDR → subscriber correlation, WhatsApp chat viewer, leads and reports.
 
-Version 2.0.0 — six main tabs with drop-downs (Case · Money Trail · Phone & Location · Intelligence · Letters & Reports · Tools).
+Version 2.2.0 — six main tabs with drop-downs (Case · Money Trail · Phone & Location · Intelligence · Letters & Reports · Tools),
+and an Android app: `android/` is a Trusted Web Activity that opens this site full screen. GitHub Actions
+(`.github/workflows/android.yml`) builds and signs `SIXTH-SENSE.apk` and puts it on the Releases page; the signing key
+lives only in the repository secrets. `web/` holds the install files (manifest, service worker, icons).
 Case data never leaves the browser unencrypted; Google Drive holds only AES-256-GCM encrypted backups.
 
 **Live app:** `https://cyberpskochi.github.io/sixthsense/` (after the first deployment)
 
 - Setup, OAuth and security details: [SETUP_GUIDE.md](SETUP_GUIDE.md)
 - This repository contains **no case data** and **no secrets**. The Google OAuth client ID is public by design.
-- Never commit statements, CDRs, IPDRs or `.enc` backups to this repository.
+- Never commit statements, CDRs, IPDRs, `.enc` backups or the app signing key (`.p12` / `.jks`) to this repository.
 
 Developed by ARUN R, Cyber Crime PS Kochi City.

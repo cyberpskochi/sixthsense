@@ -19,13 +19,13 @@ const MENU = [
     '-Notices', ['letters', 'letter', 'Notices (Sec. 94 / 106 BNSS)', 'Bank, ATM, cheque, POS, UPI, telecom, ISP and other notices'], ['requisitions', 'mail', 'Requisitions', 'Pending statements, KYC, CDR and IPDR'],
     '-Reports', ['reports', 'doc', 'Reports & export', 'Case report, account report, Excel workbook']]],
   ['TOOLS', 'Tools', 'gear', '#ff8a65', [
-    '-Tools', ['chat', 'msg', 'Chat viewer', 'Exported WhatsApp chats with media and analysis'], ['pdf', 'doc', 'PDF tools', 'Compress, merge, extract, edit and redact'], ['hash', 'shield', 'Hash certificate', 'Sec. 63(4)(c) BSA certificate with hash values'], ['nodal', 'phone', 'Nodal officers', 'Bank, telecom and platform nodal contacts'],
+    '-Tools', ['chat', 'msg', 'Chat viewer', 'Exported WhatsApp chats with media and analysis'], ['pdf', 'doc', 'PDF tools', 'Compress, merge, extract, edit and redact'], ['hash', 'shield', 'Hash certificate', 'Sec. 63(4)(c) BSA certificate with hash values'], ['nodal', 'phone', 'Nodal officers', 'Bank, telecom and platform nodal contacts'], ['phoneapp', 'phone', 'Phone app (Android)', 'Install SIXTH SENSE on officers’ phones'],
     '-System', ['backup', 'cloud', 'Drive backup', 'Encrypted backup to Google Drive'], ['users', 'ushield', 'Users & access', 'Approve officers and see the access log', 'admin'], ['settings', 'gear', 'Settings', 'Auto-lock, letterhead, preferences']]]
 ];
 const NAV_BY = {}; MENU.forEach(([g, gl, gic, col, items]) => items.forEach(x => { if (Array.isArray(x)) NAV_BY[x[0]] = [x[0], x[1], x[2], col, g]; }));
 NAV_BY.upload = NAV_BY.caseup;
-const NAV_FREE = ['start', 'caseup', 'cases', 'settings', 'backup', 'users', 'nodal', 'hash', 'pdf', 'celldb', 'chat'];
-const NAV_QUICK = ['cases', 'start', 'caseup', 'ncrp', 'letters', 'chat', 'pdf', 'hash', 'nodal', 'backup', 'users', 'settings']; // an NCRP-trail-only session shows just these
+const NAV_FREE = ['start', 'caseup', 'cases', 'settings', 'backup', 'users', 'nodal', 'hash', 'pdf', 'celldb', 'chat', 'phoneapp'];
+const NAV_QUICK = ['cases', 'start', 'caseup', 'ncrp', 'letters', 'chat', 'pdf', 'hash', 'nodal', 'phoneapp', 'backup', 'users', 'settings']; // an NCRP-trail-only session shows just these
 const VIEWS = {}; let CHARTS = [];
 function killCharts() { CHARTS.forEach(c => { try { c.destroy(); } catch {} }); CHARTS = []; if (typeof GraphKit !== 'undefined' && GraphKit.killAll) GraphKit.killAll(); }
 function mkChart(canvas, cfg) {
@@ -53,12 +53,12 @@ function renderShell() {
       <span class="chip on hide-s" title="Case data is encrypted in this browser"><span class="dot"></span>AES-256</span>
       <span class="chip hide-s ${isAdmin() ? 'adm' : 'on'}" title="${esc(S.user.email)}"><span class="dot"></span>${esc((S.user.name || S.user.email).split(' ')[0])} · ${isAdmin() ? 'ADMIN' : 'USER'}</span>
       <span class="chip hide-s mono" id="idleChip" title="Auto-lock countdown">⏱ --:--</span>
-      <button class="btn-sm btn-amber" id="lockBtn" title="Lock the vault (keeps you signed in)">${icon('lock').replace('<svg', '<svg width="15" height="15"')} LOCK</button>
-      <button class="btn-sm btn-d" id="outBtn" title="Sign out">${icon('power').replace('<svg', '<svg width="15" height="15"')} SIGN OUT</button>
+      <button class="btn-sm btn-amber" id="lockBtn" title="Lock the vault (keeps you signed in)">${icon('lock').replace('<svg', '<svg width="15" height="15"')}<span class="tb-bt"> LOCK</span></button>
+      <button class="btn-sm btn-d" id="outBtn" title="Sign out">${icon('power').replace('<svg', '<svg width="15" height="15"')}<span class="tb-bt"> SIGN OUT</span></button>
       <div class="avatar" title="${esc(S.user.email)}">${S.user.picture ? `<img src="${esc(S.user.picture)}" referrerpolicy="no-referrer" alt="">` : esc((S.user.name || S.user.email)[0].toUpperCase())}</div>
     </header>
     <nav class="mtabs" id="nav"></nav>
-    <main class="main"><div class="content" id="content"></div><div class="mfoot">© ARUN R · SIXTH SENSE v${CONFIG.VERSION} · AES-256 vault${Vault.sessionOnly ? ' · session-only' : ''}</div></main>
+    <main class="main"><div class="content" id="content"></div><nav class="bbar" id="bbar" aria-label="Main pages"></nav><div class="mfoot">© ARUN R · SIXTH SENSE v${CONFIG.VERSION} · AES-256 vault${Vault.sessionOnly ? ' · session-only' : ''}</div></main>
   </div>`;
   paintLogos(app); renderNav(); applyNavMode();
   $('#brandHome').onclick = () => go(S.cur ? (isQuick(S.cur) ? 'ncrp' : 'dashboard') : 'cases');
@@ -83,6 +83,9 @@ function renderNav() {
   $$('#nav .mt-h').forEach(b => { b.onclick = e => { e.stopPropagation(); const m = b.parentElement; const was = m.classList.contains('open'); if (was && Date.now() - (m._ht || 0) < 700) return; /* just opened by hovering: a click keeps it open */ closeAll(); if (!was) m.classList.add('open'); };
     b.parentElement.onmouseenter = () => { if (window.matchMedia('(hover:hover) and (min-width:900px)').matches && $('#nav .mt.open') && !b.parentElement.classList.contains('open')) { closeAll(); b.parentElement.classList.add('open'); b.parentElement._ht = Date.now(); } }; });
   $$('#nav a.mi').forEach(a => a.onclick = e => { e.preventDefault(); closeAll(); nav.classList.remove('open'); go(a.dataset.v); });
+  const bb = $('#bbar'); if (bb) { const home = c ? (quick ? 'ncrp' : 'dashboard') : 'cases'; const B = [[home, 'grid', 'Home'], ['caseup', 'upload', 'Upload'], [quick ? 'start' : 'ncrp', 'tree', 'NCRP'], ['letters', 'letter', 'Notices'], ['menu', 'list', 'Menu']];
+    bb.innerHTML = B.map(([k, ic, t]) => `<button data-bb="${k}" class="${S.view === k || (k === 'caseup' && S.view === 'upload') ? 'on' : ''}">${icon(ic)}<span>${t}</span></button>`).join('');
+    $$('[data-bb]', bb).forEach(b => b.onclick = e => { e.stopPropagation(); if (b.dataset.bb === 'menu') { const n = $('#nav'), h = $('.top'); if (h) n.style.top = Math.round(h.getBoundingClientRect().bottom) + 'px'; n.classList.toggle('open'); return; } nav.classList.remove('open'); go(b.dataset.bb); }); }
   if (!renderNav.bound) { renderNav.bound = true; document.addEventListener('click', e => { if (!e.target.closest('#nav')) { $$('#nav .mt.open').forEach(x => x.classList.remove('open')); const n = $('#nav'); if (n) n.classList.remove('open'); } }); document.addEventListener('keydown', e => { if (e.key === 'Escape') $$('#nav .mt.open').forEach(x => x.classList.remove('open')); }); }
 }
 /* v2: no side menu any more — the page always uses the full width. Kept for older callers. */

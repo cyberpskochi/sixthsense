@@ -1,53 +1,145 @@
-SIXTH SENSE - UPDATE v2.0.1   (step by step)
+SIXTH SENSE - UPDATE v2.2.1   (step by step)
 =============================================
-This update includes everything of v2.0.0. If you have not uploaded v2.0.0 yet, just upload this one.
+What is new in v2.2.1 - BSNL CDRs and free tower positions
+  - BSNL CDRs are read in both common layouts: the standard layout (Target No, Call Type, TOC, First CGI,
+    "First CGI Lat/Long" ...) and the older switch layout (CALLING_NUMBER / CALLED_NUMBER, MOC / MTC /
+    SMSMO / SMSMT, dates like 05-NOV-26, times like 93512, joined cell IDs like 404720120112345).
+    The operator is recognised as BSNL from the file name or from the cell ID (404-72 = BSNL Kerala).
+  - The combined "First CGI Lat/Long" column (10.01597/76.34196) is now used - before, it was ignored.
+  - Tower lists with degrees-minutes-seconds (10°00'57.2"N) are read exactly. Before, such a value was
+    read as 10.0 only, which could put a tower several km away - re-import any such list once.
+  - Free, open tower positions for BSNL / Vi when the operator has not given a tower list: OpenCellID
+    (licence CC BY-SA 4.0). Register free at opencellid.org, download 404.csv.gz and 405.csv.gz (India)
+    and import them as they are in Phone & Location -> Cell ID database (choose "Kerala and neighbouring
+    areas only" for a faster import). These positions are estimates and are marked "OpenCellID estimate";
+    the operator's own list or a CDR position always replaces them, never the other way.
+  - When a tower list arrives later, rows that were placed earlier from an estimate get the new position
+    and the tower name.
 
-What is new in v2.0.1
-  1. Big files: a 10 MB NCRP trail (about 82,000 rows) now opens in about 8 seconds and the notices open in
-     1 to 3 seconds. Before, the notice page stopped at "Preparing letters..." for big trails. A 10 MB bank
-     statement (about 240,000 rows) imports in about 10 seconds; the Transactions page opens in about
-     1.5 seconds (it took over 2 minutes before). Big Excel files are now read in the background, so the
-     screen does not freeze while a file is read.
-  2. NCRP actions read correctly: a remark such as "account holder not responding" no longer marks the
-     row as "Put on hold". ATM, cheque and POS notices now get all their rows.
-  3. Many officers at the same time: the access server (Google Apps Script) is used far less, and a sign-in
-     that meets a busy server is retried after a short random wait instead of failing.
-  4. Calmer, professional colours in the graphs, charts and summary cards: layers in one blue (light to
-     dark), red only for ATM / cheque / cash-outs, grey arrows (the amount shows when you point at an
-     arrow), no blinking. The NCRP graph opens left to right; "Tree (top to bottom)" is still available,
-     and big layers now wrap into rows.
+This update includes everything of v2.0, v2.1 (the phone app) and v2.2. If you have not uploaded v2.1.0 yet, just
+upload this one, then do Parts C, D and E below for the Android app.
+
+What came in v2.2.0 - the CDR Analyzer now has every feature of the desktop CDR Link Analyzer
+  The tabs are arranged in seven sections, as in the desktop tool:
+  1. Overview: Key findings in plain English or Malayalam (direct contacts, same place, call then met,
+     common numbers, silent periods, handsets, night stay, roaming), each with "See records".
+  2. Number profile: Compare two periods (who started / stopped calling), IMEI calculator and phone model
+     finder (check digit, TAC, which numbers in the case used it).
+  3. Places & travel:
+     - Map: every CDR on one map with track lines, same-place meetings, calls between the numbers (red =
+       far apart), "Who was near the scene?" (pick a point, radius), "Where was each number at ...",
+       and Play day by day. Map picture: none (private), street, satellite with roads, or dark.
+     - Journey map: one or more persons on a time slider with Play, day colours, START / END, stars where
+       2 or more were together; "Save journey map (HTML)" gives a copy that opens in any browser.
+     - Common routes and changes, Stay and night stay (long stays with confidence), Same place at the same
+       time, Call then met, Incident timeline (everything around a date and time, who was at the place),
+       and calls / SMS around entering or leaving a roaming state.
+  4. Links: Link graph of all the numbers (click a number for its details), Time gap A-B-C, Delay between
+     connected calls (in Call chains), All CDRs combined (B parties, services, towers, IMEI per CDR).
+  5. Patterns: Bank SMS + calls (calls just before or after a bank / OTP SMS).
+  6. Data: Search & filter (number, dates, time of day, duration, tower, IMEI, with the source file and
+     row of every record), Missing towers & SDR (type "lat, long" for a tower, export lists to request,
+     upload a B-party name / address list so names show everywhere), Settings.
+  7. A Crime period bar at the top applies one period to the analysis tabs.
+  The CDR report (Malayalam / English / Word) now also has night stay, bank SMS with calls, same place and
+  call-then-met sections. Fixed: the Jio "Dur(s)" duration column was read as 0 seconds.
+  Speed: on 306,000 CDR rows (30 numbers) every new analysis takes under half a second.
+  The phone app does not need to be rebuilt - it opens the website, so it gets v2.2.0 by itself.
 
 PART A - the website (GitHub)
   Which files to upload (everything else in your repository stays as it is):
-  - the folder  src            (57 files)
-  - the folder  data           (only 2 new files inside: tac.bin and smshdr.bin; your other data files are
-                                not touched)
-  - build.py, UPDATE_STEPS.txt, README.md
-  - the folder  backend        (Code.gs - the new access server code, used in Part B)
+  - the folder  src            (62 files - two new: js/55-cdr-geo.js and js/56-cdr-links.js)
+  - the folder  web            (app files - same as v2.1.0)
+  - the folder  android        (Android app project - same as v2.1.0)
+  - the folder  data           (tac.bin and smshdr.bin; your other data files are not touched)
+  - the folder  backend        (Code.gs - same as v2.0.1)
+  - build.py (changed: allows the satellite and dark map pictures), UPDATE_STEPS.txt, README.md
+  - the two workflow files     .github/workflows/pages.yml and .github/workflows/android.yml
+                               (only if you have not added them with v2.1.0 - see step 5)
 
-  1. Unzip SIXTH-SENSE-v2.0.1-UPDATE.zip on your computer. Open the folder "sixthsense-main" inside.
+  1. Unzip SIXTH-SENSE-v2.2.1-UPDATE.zip on your computer. Open the folder "sixthsense-main" inside.
   2. Open  https://github.com/cyberpskochi/sixthsense/upload/main
-  3. Drag in: the "src" folder, the "data" folder, the "backend" folder, "build.py", "UPDATE_STEPS.txt",
+  3. Drag in: the "src", "web", "android", "data" and "backend" folders, "build.py", "UPDATE_STEPS.txt",
      "README.md". Wait until all files show as uploaded.
-  4. In "Commit changes" write:  Update v2.0.1 - big files, faster notices, many users
+  4. In "Commit changes" write:  Update v2.2.1 - BSNL and OpenCellID
      -> "Commit directly to the main branch" -> Commit changes.
-  5. Open the "Actions" tab. Wait for the green tick of "Build and deploy SIXTH SENSE to GitHub Pages"
+  5. Only if you did not do v2.1.0 yet (the folder name starts with a dot, so do these by hand):
+     a) Open https://github.com/cyberpskochi/sixthsense/blob/main/.github/workflows/pages.yml
+        -> pencil (Edit) -> Ctrl+A, Delete -> open .github/workflows/pages.yml from the zip in Notepad,
+        copy everything, paste -> "Commit changes..." -> Commit changes.
+     b) Open https://github.com/cyberpskochi/sixthsense/new/main
+        In the name box type exactly:  .github/workflows/android.yml
+        Open .github/workflows/android.yml from the zip in Notepad, copy everything, paste into the big box
+        -> "Commit changes..." -> Commit changes.
+  6. Open the "Actions" tab. Wait for the green tick of "Build and deploy SIXTH SENSE to GitHub Pages"
      (1-3 minutes). If it is red, open it, copy the error text and send it to me.
-  6. Open https://cyberpskochi.github.io/sixthsense/ and press Ctrl+F5. The bottom line of every page
-     shows "SIXTH SENSE v2.0.1".
+  7. Open https://cyberpskochi.github.io/sixthsense/ and press Ctrl+F5. The bottom line of every page
+     shows "SIXTH SENSE v2.2.1". Phone & Location -> CDR Analyzer shows the seven sections.
 
-PART B - the access server (Google Apps Script)  - needed for many officers at the same time
-  The website works with the old access server too, but do these steps so 100 officers can work together.
+PART B - the access server (Google Apps Script)  - ONLY if you did not do it with v2.0.1 (nothing new in v2.2.0)
   1. Open https://script.google.com with the main admin Google account and open the SIXTH SENSE access
      server project.
   2. Open the file Code.gs, select everything (Ctrl+A) and delete it. Open backend/Code.gs from the zip in
      Notepad, copy everything and paste it into Code.gs. Press Ctrl+S.
-  3. In the toolbar choose the function "setup" and press Run (this changes the log writing from every
-     minute to every 5 minutes).
+  3. In the toolbar choose the function "setup" and press Run.
   4. Deploy -> Manage deployments -> click the pencil (Edit) on the existing Web app deployment ->
      Version: "New version" -> Deploy. Keep "Execute as: Me" and "Who has access: Anyone".
-     IMPORTANT: use "Manage deployments" and edit the existing one, so the web address stays the same.
-     A "New deployment" gives a new address and the website would not find it.
-  5. Sign in to SIXTH SENSE once and open Users & Access to check the list loads.
+     IMPORTANT: edit the existing deployment, so the web address stays the same.
+
+PART C - build the Android app (only if you did not do it with v2.1.0; v2.2.0 needs no new app)
+  You received a separate file:  SIXTH-SENSE-APP-SIGNING-KEY-SECRET.txt   (it is NOT in this zip)
+  The key in it signs the app. Android accepts later updates only when they are signed with the same key.
+
+  1. Open https://github.com/cyberpskochi/sixthsense/settings/secrets/actions
+     -> "New repository secret"
+        Name:   SIXTHSENSE_KEYSTORE_PASSWORD
+        Secret: the password from the secret file  -> Add secret
+     -> "New repository secret" again
+        Name:   SIXTHSENSE_KEYSTORE_B64
+        Secret: all the lines between START and END in the secret file  -> Add secret
+  2. Copy the secret file to a pen drive (keep two offline copies), then delete it from Downloads.
+     GitHub never shows a secret again, so the offline copy is the only backup of the key.
+  3. Open the "Actions" tab -> on the left "Build Android app (APK)" -> "Run workflow" (right side) ->
+     version 2.1.0 -> green "Run workflow". It takes about 5-8 minutes.
+  4. Green tick: open the "Releases" section (right side of the repository front page). It shows
+     "SIXTH SENSE Android app 2.1.0" with the file SIXTH-SENSE.apk. The download button and QR code on the
+     Phone app page now work:  https://github.com/cyberpskochi/sixthsense/releases/latest/download/SIXTH-SENSE.apk
+     Red cross: open the run, click the red step, copy the error text and send it to me.
+
+PART D - the verification site (so the app opens full screen, without an address bar)
+  Chrome shows the app full screen only when the website says "this app is mine". That file must be at the
+  root of the address (https://cyberpskochi.github.io/.well-known/assetlinks.json), which needs a second,
+  small repository. It holds only the app's public fingerprint - nothing secret.
+  Without Part D the app still works, but shows a thin address bar at the top.
+
+  1. Open https://github.com/new
+     Repository name, exactly:  cyberpskochi.github.io      Public      -> Create repository
+  2. On the new repository click "uploading an existing file". From the zip SIXTH-SENSE-app-verification-site.zip
+     drag in index.html and README.md -> Commit changes.
+  3. Add file -> Create new file. Name, exactly:  .well-known/assetlinks.json
+     Open .well-known/assetlinks.json from the verification zip in Notepad, copy everything, paste -> Commit.
+  4. Add file -> Create new file. Name, exactly:  .nojekyll     Type one word (for example: app) -> Commit.
+  5. Settings -> Pages -> Source "Deploy from a branch" -> Branch "main" and "/ (root)" -> Save.
+  6. After 1-2 minutes open https://cyberpskochi.github.io/.well-known/assetlinks.json - it must show the
+     text with "com.cyberpskochi.sixthsense". The SIXTH SENSE site at /sixthsense/ is not affected.
+
+PART E - install on a phone (test on ONE phone first)
+  1. On the phone open https://cyberpskochi.github.io/sixthsense/ in Chrome -> Menu -> Tools ->
+     Phone app -> "Download the app (APK)". (Or scan the QR code shown on the office computer.)
+  2. Open the downloaded file. Android asks to allow installs from Chrome: Settings -> "Allow from this
+     source" -> back -> Install.
+  3. If Play Protect says the app is not known: "More details" -> "Install anyway". (This happens because
+     the app is not from the Play Store.)
+  4. Open SIXTH SENSE from the home screen -> Sign in with Google (an approved account) -> create a vault
+     passphrase for this phone.
+  5. Check on this first phone: sign-in works, an NCRP file can be chosen from the phone, a notice PDF
+     downloads, Lock and unlock work. Then share the Phone app page with the other officers.
+  If an address bar shows at the top: finish Part D, wait a few minutes, close the app fully and open it again.
+
+Notes
+  - Case data stays encrypted on each phone only. To move a case between a computer and a phone, use an
+    encrypted backup (Backup page) - the same as between two computers.
+  - The app needs internet (like the website). Without internet it shows "No internet connection".
+  - Never upload the secret key file to GitHub or send it on WhatsApp or e-mail.
 
 Tip: if your browser shows an old page, open the site in a private window once.

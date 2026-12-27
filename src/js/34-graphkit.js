@@ -10,14 +10,14 @@ const GraphKit = {
   mount(host, opt) {
     GraphKit.kill(opt.key); for (const [k, c] of GK_LIVE) { const ct = c.container && c.container(); if (!ct || !ct.isConnected) GraphKit.kill(k); }
     const big = opt.nodes.length > GK_BIG;
-    const st = GK_STATE[opt.key] = Object.assign({ layout: opt.defaultLayout || 'tree', style: 'auto', labels: opt.edges.length <= 60 }, GK_STATE[opt.key] || {});
+    const st = GK_STATE[opt.key] = Object.assign({ layout: opt.defaultLayout || 'tree', style: 'auto', labels: opt.labels != null ? opt.labels : opt.edges.length <= 60 }, GK_STATE[opt.key] || {});
     if (big && st.bigSet !== opt.nodes.length) { st.bigSet = opt.nodes.length; if (st.style === 'auto') st.style = 'dots'; st.labels = false; }
     const lay = [['tree', 'flow', 'Tree ↓'], ['lr', 'list', 'Tree →'], ['net', 'nodes', 'Network']].filter(x => !opt.layouts || opt.layouts.includes(x[0])); // v2: the circular (radial) layout is removed
     if (!lay.some(x => x[0] === st.layout)) st.layout = lay.some(x => x[0] === opt.defaultLayout) ? opt.defaultLayout : lay[0][0];
     host.innerHTML = `<div class="gk" id="gkWrap">
       <div class="gk-bar">
         <div class="seg">${lay.map(([k, ic, t]) => `<button class="btn-sm ${st.layout === k ? 'on' : ''}" data-lay="${k}" title="${t} layout">${icon(ic)}<span>${t}</span></button>`).join('')}</div>
-        <div class="seg"><button class="btn-sm ${st.style === 'cards' || (st.style === 'auto' && ['tree', 'lr'].includes(st.layout)) ? 'on' : ''}" data-sty="cards" title="Show nodes as cards">▭ Cards</button><button class="btn-sm ${st.style === 'dots' || (st.style === 'auto' && !['tree', 'lr'].includes(st.layout)) ? 'on' : ''}" data-sty="dots" title="Show nodes as dots">● Dots</button><button class="btn-sm ${st.labels ? 'on' : ''}" data-lbl="1" title="Amounts on arrows">₹ Amounts</button></div>
+        <div class="seg"><button class="btn-sm ${st.style === 'cards' || (st.style === 'auto' && ['tree', 'lr'].includes(st.layout)) ? 'on' : ''}" data-sty="cards" title="Show nodes as cards">▭ Cards</button><button class="btn-sm ${st.style === 'dots' || (st.style === 'auto' && !['tree', 'lr'].includes(st.layout)) ? 'on' : ''}" data-sty="dots" title="Show nodes as dots">● Dots</button><button class="btn-sm ${st.labels ? 'on' : ''}" data-lbl="1" title="Amounts on arrows">${esc(opt.labelName || '₹ Amounts')}</button></div>
         <div class="gk-search"><input id="gkQ" placeholder="Find account / UPI / mobile…" autocomplete="off"><button class="btn-sm" id="gkGo">⌕</button></div>
         <div class="seg"><button class="btn-sm" id="gkFocus" title="Show only the money path through the selected node">◎ Focus path</button><button class="btn-sm" id="gkCut" title="Hide the selected accounts / transactions (Shift+click to select several)">✂ Cut selected</button><button class="btn-sm" id="gkUndo" title="Undo the last hide / cut (Ctrl+Z)" disabled>↶ Undo</button><button class="btn-sm" id="gkAll" title="Show everything again">Show all</button></div>
         <div class="seg"><button class="btn-sm" id="gkIn" title="Zoom in">＋</button><button class="btn-sm" id="gkOut" title="Zoom out">－</button><button class="btn-sm" id="gkFit" title="Fit to screen">⤢ Fit</button><button class="btn-sm" id="gkFull" title="Full screen">⛶</button><button class="btn-sm" id="gkPng" title="Save as picture">⇩ PNG</button></div>

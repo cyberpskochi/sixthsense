@@ -64,8 +64,8 @@ function durTxt(ms) {
 /* Parse a time fragment: "14:32", "14:32:18", "2:32:18 PM", "143218" */
 function parseTimeStr(s) {
   if (s == null) return null;
-  if (typeof s === 'number') { if (s >= 0 && s < 1) { const t = Math.round(s * 86400); return [Math.floor(t / 3600), Math.floor(t / 60) % 60, t % 60]; } return null; }
-  s = String(s).trim();
+  if (typeof s === 'number') { if (s >= 0 && s < 1) { const t = Math.round(s * 86400); return [Math.floor(t / 3600), Math.floor(t / 60) % 60, t % 60]; } if (Number.isInteger(s) && s >= 0 && s < 240000) s = String(s).padStart(6, '0'); else return null; } // BSNL: 93512 = 09:35:12
+  s = String(s).trim(); if (/^\d{5}$/.test(s)) s = '0' + s;
   let m = s.match(/(\d{1,2})[:.](\d{2})(?:[:.](\d{2}))?(?:\.\d+)?\s*([AaPp][Mm])?/);
   if (!m) { m = s.match(/^(\d{2})(\d{2})(\d{2})$/); if (m) return [+m[1], +m[2], +m[3]]; return null; }
   let H = +m[1]; const M = +m[2], S = +(m[3] || 0);
@@ -74,6 +74,24 @@ function parseTimeStr(s) {
   return [H, M, S];
 }
 
+/* Coordinates: decimal degrees or degrees-minutes-seconds — 10.0159, 10.0159N, 10°00'57.2"N, 10 00 57.2 N, 10:00:57.2 —
+   returns a number or null (never a half-read value: 10°00'57" is 10.0158, not 10). */
+function parseCoord(v) {
+  if (v == null || v === '') return null; if (typeof v === 'number') return isFinite(v) ? v : null;
+  let s = String(v).trim().toUpperCase().replace(/[′’]/g, "'").replace(/[″”]/g, '"'); if (!s) return null;
+  const neg = /^-|^[SW]|[SW]$/.test(s); const n = s.match(/\d+(?:[.,]\d+)?/g); if (!n) return null; const x = n.map(t => +t.replace(',', '.'));
+  let d; if (n.length === 1 || (/^\d+[.,]\d+$/.test(n[0]) && n.length === 1)) d = x[0];
+  else if (n.length <= 3 && /[°º'":\s]|D/.test(s.replace(/^[NSEW\s-]+|[NSEW\s]+$/g, ''))) { if (x[1] >= 60 || (x[2] || 0) >= 60) return null; d = x[0] + x[1] / 60 + (x[2] || 0) / 3600; }
+  else return null;
+  if (!isFinite(d)) return null; return neg ? -d : d;
+}
+/* One cell holding both: "10.01597/76.34196", "10.0159,76.3419", "N10°00'57" E76°20'31"" → [lat, lon] (swapped if reversed) or null */
+function parseLatLon(v) {
+  if (v == null) return null; const s = String(v).trim(); if (!s) return null;
+  let parts = s.split(/\s*[\/;|]\s*|\s*,\s+|\s{2,}/).filter(Boolean); if (parts.length !== 2) { const m = s.match(/^(-?\d{1,3}\.\d+)\s*[, ]\s*(-?\d{1,3}\.\d+)$/); parts = m ? [m[1], m[2]] : parts; }
+  if (parts.length !== 2) return null; let a = parseCoord(parts[0]), b = parseCoord(parts[1]); if (a == null || b == null) return null;
+  if (a > 60 && b < 40) [a, b] = [b, a]; return [a, b];
+}
 /* Parse a date (+optional time). order: 'DMY' (India default) | 'MDY' | 'YMD'.
    Returns {ts, hasTime} or null. Never guesses silently: invalid -> null. */
 function parseDateTime(v, order = 'DMY') {
