@@ -120,7 +120,21 @@ const CDA_GROUPS = [ // v2.2: seven sections, as in the desktop CDR Link Analyze
   ['Patterns', [['bank', 'Bank SMS + calls'], ['sms', 'SMS analysis'], ['svc', 'Headers & services']]],
   ['Data', [['log', 'Search & filter'], ['missing', 'Missing towers & SDR'], ['set', 'Settings']]],
   ['Report', [['report', 'CDR report']]]];
-function cdaTabsHtml() { return `<div class="cp-tabs">${CDA_GROUPS.map(([g, l]) => `<div class="cp-tg"><div class="cp-th">${esc(g)}</div><div class="cp-tb">${l.map(([k, t]) => `<button data-tab="${k}" class="${CDA.tab === k ? 'on' : ''}">${esc(t)}</button>`).join('')}</div></div>`).join('')}</div>`; }
+function cdaTabsHtml() { const cur = (CDA_GROUPS.flatMap(g => g[1]).find(t => t[0] === CDA.tab) || [])[1] || '';
+  return `<div class="cp-tabs">${CDA_GROUPS.map(([g, l]) => `<div class="cp-tg"><div class="cp-th">${esc(g)}</div><div class="cp-tb">${l.map(([k, t]) => `<button data-tab="${k}" class="${CDA.tab === k ? 'on' : ''}">${esc(t)}</button>`).join('')}</div></div>`).join('')}</div>` +
+    // phones: the 33 tab buttons take three screens, so they become one list; the chosen tab opens right below it
+    `<div class="cp-tsel" id="cdaTsel"><label for="cdaTs">Analysis</label><select id="cdaTs" aria-label="Choose the analysis">${CDA_GROUPS.map(([g, l]) => `<optgroup label="${esc(g)}">${l.map(([k, t]) => `<option value="${k}" ${CDA.tab === k ? 'selected' : ''}>${esc(t)}</option>`).join('')}</optgroup>`).join('')}</select><span class="cp-tcur">${esc(cur)}</span></div>`; }
+function cdaTabsBind(el) {
+  $$('[data-tab]', el).forEach(b => b.onclick = () => { CDA.tab = b.dataset.tab; CDA.jump = true; go('cdrsum'); });
+  const s = $('#cdaTs', el); if (s) s.onchange = () => { CDA.tab = s.value; CDA.jump = true; go('cdrsum'); };
+  if (CDA.jump) { CDA.jump = false; CDA.jumpUntil = Date.now() + 1800; cdaJump(el); }
+}
+/* phones: bring the chosen analysis to the top of the screen (again once its map / table has been drawn) */
+function cdaJump(el) {
+  if (!(CDA.jumpUntil > Date.now()) || !matchMedia('(max-width:760px)').matches) return;
+  const t = $('#cdaTsel', el); if (!t || !t.offsetParent) return; const top = $('.top');
+  window.scrollTo(0, Math.max(0, t.getBoundingClientRect().top + window.scrollY - (top ? top.getBoundingClientRect().height : 0) - 6));
+}
 Object.assign(CDA, { gapH: 4, shortS: 10, chainW: 10, jDay: '', jT: '', lang: 'both', rep: null });
 const cpCols = { num: (l, k = 'num') => ({ label: l, html: x => `<a href="#" data-num="${esc(x[k])}" class="mono">${esc(x[k])}</a>`, x: x => x[k] }) };
 const cpExpBtn = id => `<button class="btn-sm" id="${id}">⇩ Excel</button>`;

@@ -93,7 +93,7 @@ function renderNav() {
   $$('#nav a.mi').forEach(a => a.onclick = e => { e.preventDefault(); closeAll(); nav.classList.remove('open'); go(a.dataset.v); });
   const bb = $('#bbar'); if (bb) { const home = c ? (quick ? 'ncrp' : qcdr ? 'cdrsum' : 'dashboard') : 'cases'; const B = qcdr ? [['cdrsum', 'grid', 'Analyzer'], ['cdrstart', 'upload', 'Upload'], ['cdr:map', 'pin', 'Map'], ['cdr:report', 'doc', 'Report'], ['menu', 'list', 'Menu']] : [[home, 'grid', 'Home'], ['caseup', 'upload', 'Upload'], [quick ? 'start' : 'ncrp', 'tree', 'NCRP'], ['letters', 'letter', 'Notices'], ['menu', 'list', 'Menu']];
     bb.innerHTML = B.map(([k, ic, t]) => `<button data-bb="${k}" class="${S.view === k || (k === 'caseup' && S.view === 'upload') ? 'on' : ''}">${icon(ic)}<span>${t}</span></button>`).join('');
-    $$('[data-bb]', bb).forEach(b => b.onclick = e => { e.stopPropagation(); if (b.dataset.bb === 'menu') { const n = $('#nav'), h = $('.top'); if (h) n.style.top = Math.round(h.getBoundingClientRect().bottom) + 'px'; n.classList.toggle('open'); return; } nav.classList.remove('open'); const k = b.dataset.bb; if (k.startsWith('cdr:')) { CDA.tab = k.slice(4); go('cdrsum'); } else go(k); }); }
+    $$('[data-bb]', bb).forEach(b => b.onclick = e => { e.stopPropagation(); if (b.dataset.bb === 'menu') { const n = $('#nav'), h = $('.top'); if (h) n.style.top = Math.round(h.getBoundingClientRect().bottom) + 'px'; n.classList.toggle('open'); return; } nav.classList.remove('open'); const k = b.dataset.bb; if (k.startsWith('cdr:')) { CDA.tab = k.slice(4); CDA.jump = true; go('cdrsum'); } else go(k); }); }
   if (!renderNav.bound) { renderNav.bound = true; document.addEventListener('click', e => { if (!e.target.closest('#nav')) { $$('#nav .mt.open').forEach(x => x.classList.remove('open')); const n = $('#nav'); if (n) n.classList.remove('open'); } }); document.addEventListener('keydown', e => { if (e.key === 'Escape') $$('#nav .mt.open').forEach(x => x.classList.remove('open')); }); }
 }
 /* v2: no side menu any more — the page always uses the full width. Kept for older callers. */
@@ -107,8 +107,9 @@ function go(view, arg) {
   if (!S.cur && !FREE.includes(view)) { toast(S.index.length ? 'Open a case first: click a case tile below.' : 'No case yet: click “＋ New case” or “▶ Load demo case” first.', 'warn', 4500); view = 'cases'; setTimeout(() => $$('#cNew,#cDemo,.tile').forEach(b => { b.classList.add('flash'); setTimeout(() => b.classList.remove('flash'), 2400); }), 50); }
   if (view === 'users' && !isAdmin()) { toast('Only an admin can manage users.', 'err'); view = S.cur ? 'dashboard' : 'cases'; }
   if (view === 'dashboard' && S.cur && !S.cur.meta.demo && !S.cur.txns.length && !S.cur.work.ncrp.length && !S.cur.telecom.cdr.length) view = 'up_ncrp';
-  S.view = view; S.viewArg = arg; killCharts(); renderNav(); applyNavMode();
+  const prevView = S.view; S.view = view; S.viewArg = arg; killCharts(); renderNav(); applyNavMode();
   const el = $('#content'); el.scrollTop = 0; el.innerHTML = '';
+  if (prevView !== view && (document.scrollingElement || document.documentElement).scrollTop) window.scrollTo(0, 0); // phones scroll the whole page: a new page starts at its top
   try { (VIEWS[view] || VIEWS.dashboard)(el, arg); }
   catch (e) { console.error(e); el.innerHTML = `<div class="notice err">This view failed to render: ${esc(e.message)}</div>`; }
 }

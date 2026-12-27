@@ -2,6 +2,6 @@
 <resources>
     <color name="colorPrimary">#020912</color>
     <color name="navigationColor">#020912</color>
-    <color name="backgroundColor">#020912</color>
-    <color name="iconBackground">#020912</color>
+    <color name="backgroundColor">#171717</color>
+    <color name="iconBackground">#171717</color>
 </resources>

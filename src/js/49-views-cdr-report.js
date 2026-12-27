@@ -275,7 +275,7 @@ VIEWS.cdrsum = async el => {
   cgPerBind(el);
   const B = $('#cdaB', el);
   B.addEventListener('click', e => { const a = e.target.closest('[data-v]'); if (a) go(a.dataset.v); });
-  $$('[data-tab]', el).forEach(b => b.onclick = () => { CDA.tab = b.dataset.tab; go('cdrsum'); });
+  cdaTabsBind(el);
   $('#cdaTg', el).onchange = e => { CDA.num = e.target.value; go('cdrsum'); };
   $('#cdaX', el).onclick = () => { try { cdaExport(X); } catch (e) { console.error(e); toast('Export failed: ' + e.message, 'err'); } };
   const bindNums = () => $$('[data-num]', B).forEach(x => x.onclick = e => { e.preventDefault(); openNumber(x.dataset.num); });
@@ -309,6 +309,7 @@ VIEWS.cdrsum = async el => {
       $('#cdaLx', B).onclick = () => exportTable('CDR event log', cols, vt.rows().slice(0, 200000));
     }
   } catch (e) { console.error(e); B.innerHTML = `<div class="notice err">This tab failed to render: ${esc(e.message)}</div>`; }
+  cdaJump(el); setTimeout(() => { if (S.view === 'cdrsum') cdaJump(el); }, 450);
   bindNums();
 };
 function cdaImeiDetail(X, g) {

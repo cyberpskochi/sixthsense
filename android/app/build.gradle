@@ -5,8 +5,8 @@ plugins {
 // The site the app opens. Change only these lines if the address ever changes (then update assetlinks.json too).
 def SITE_HOST = 'cyberpskochi.github.io'
 def START_URL = 'https://cyberpskochi.github.io/sixthsense/?app=1'
-def VERSION_NAME = System.getenv('SS_VERSION_NAME') ?: '2.1.0'
-def VERSION_CODE = (System.getenv('SS_VERSION_CODE') ?: '210') as Integer
+def VERSION_NAME = System.getenv('SS_VERSION_NAME') ?: '2.4.1'
+def VERSION_CODE = (System.getenv('SS_VERSION_CODE') ?: '2410') as Integer
 
 android {
     namespace 'com.cyberpskochi.sixthsense'

@@ -892,3 +892,18 @@ button.ltv-tp{flex:0 0 30px;padding:0;font-size:14px;background:rgba(0,229,255,.
 .leaflet-control-layers-toggle,.leaflet-retina .leaflet-control-layers-toggle{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23123' stroke-width='1.8' stroke-linejoin='round'%3E%3Cpath d='M12 3 2 8l10 5 10-5-10-5z'/%3E%3Cpath d='m2 13 10 5 10-5'/%3E%3Cpath d='m2 17.5 10 5 10-5'/%3E%3C/svg%3E")!important;background-size:24px 24px!important;background-repeat:no-repeat;background-position:center}
 
 .let-tplbox{margin-top:10px;padding:8px 10px;border:1px dashed rgba(0,229,255,.28);border-radius:8px;background:rgba(0,229,255,.04)}
+
+/* v2.4 phones: CDR Analyzer tabs as one list, the chosen analysis opens right below it */
+.cp-tsel{display:none}
+@media (max-width:760px){
+ .cp-tabs{display:none}
+ .cp-tsel{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 14px;padding:10px 12px;border:1px solid rgba(0,229,255,.35);border-radius:12px;background:rgba(0,229,255,.05)}
+ .cp-tsel label{font-family:var(--fd);font-size:10px;letter-spacing:.22em;text-transform:uppercase;color:var(--cyan)}
+ .cp-tsel select{flex:1;min-width:0;font-size:15px;padding:10px 12px}
+ .cp-tcur{display:none}
+ #content{overflow-anchor:none}
+ #cdaB{min-height:calc(100vh - 150px)}
+ #cdaB:has(> .cg-bar + .cg-mapwrap){display:flex;flex-direction:column}
+ #cdaB:has(> .cg-bar + .cg-mapwrap) > .cg-mapwrap{order:-1;margin:0 0 12px}
+ #toastRoot > :nth-last-child(n+3){display:none}
+}

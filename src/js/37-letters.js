@@ -439,7 +439,7 @@ VIEWS.letters = async el => {
       $$('[data-lcp]', box).forEach(a => a.onclick = e => { e.preventDefault(); copyText(a.dataset.lcp); }); $('#lNodAll', box).onclick = () => copyText(em.join('; '), 'All e-mails of ' + o.name); }
     const g = $('#lNodGo', box); if (g) g.onclick = e => { e.preventDefault(); NDL.q = o ? o.name : LET.sel.replace(/\(.*?\)/g, '').trim(); NDL.cat = ''; go('nodal'); };
   })();
-  $$('[data-lt]', el).forEach(b => b.onclick = () => { LET.type = b.dataset.lt; LET.sel = ''; LET.excl = new Set(); LET.zoom = 0; go('letters'); });
+  $$('[data-lt]', el).forEach(b => b.onclick = () => { LET.type = b.dataset.lt; LET.sel = ''; LET.excl = new Set(); LET.zoom = 0; LET.jump = true; go('letters'); });
   $$('[data-tpl]', el).forEach(b => b.onclick = e => { e.stopPropagation(); tplDialog(b.dataset.tpl, () => go('letters')); });
   $$('[data-rq]', el).forEach(b => b.onclick = () => { IPR.tab = b.dataset.rq; go('reqform'); });
   $('#lTpl', el).onclick = () => tplDialog(LET.type, () => go('letters'));
@@ -458,7 +458,9 @@ VIEWS.letters = async el => {
   const fitP = () => { const pp = $('#lPaper', el); const pg = $('.letter-page', el); if (!pp || !pg) return 1; pp.style.setProperty('--lz', 1); const h = pg.offsetHeight || 1123; const top = pp.getBoundingClientRect().top; const availH = window.innerHeight - top - 16; return Math.min(fitW(), availH / (h + 8)); };
   const setFit = f => { const z = Math.max(.3, Math.min(1.8, Math.floor(f() * 100) / 100)); LET.zoom = z; const pp = $('#lPaper', el); if (pp) pp.style.setProperty('--lz', z); const zv = $('#zVal', el); if (zv) zv.textContent = Math.round(z * 100) + '%'; };
   $('#zFit', el).onclick = () => setFit(fitW); $('#zPage', el).onclick = () => setFit(fitP);
-  if (!LET.zoom) requestAnimationFrame(() => setFit(fitP)); else if (LET.zoom === -1) setFit(fitP);
+  const phone = matchMedia('(max-width:760px)').matches; // phones: the letter is below the list, so it opens at full width
+  if (!LET.zoom) requestAnimationFrame(() => setFit(phone ? fitW : fitP)); else if (LET.zoom === -1) setFit(phone ? fitW : fitP);
+  if (LET.jump) { LET.jump = false; if (phone) requestAnimationFrame(() => requestAnimationFrame(() => { const m = $('.let-main', el), top = $('.top'); if (m && S.view === 'letters') window.scrollTo(0, Math.max(0, m.getBoundingClientRect().top + window.scrollY - (top ? top.offsetHeight : 0) - 6)); })); }
   const qsave = async () => { const m = S.cur.meta; m.petitioner = ($('#lPet', el).value || '').trim(); m.crimeNo = ($('#lFir', el).value || '').trim(); markDirty('meta'); const i = S.index.findIndex(x => x.id === m.id); if (i >= 0) S.index[i] = caseSummary(S.cur); renderShell(); go('letters'); };
   if ($('#lPet', el)) { $('#lPet', el).onchange = qsave; $('#lFir', el).onchange = qsave; }
   $('#lRec', el).onchange = e => { LET.sel = e.target.value; go('letters'); };
